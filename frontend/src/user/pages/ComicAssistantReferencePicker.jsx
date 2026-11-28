@@ -2,9 +2,10 @@ import {useEffect,useRef,useState} from 'react';
 import {Alert,Button,Checkbox,Modal,Space,Spin,Tag} from 'antd';
 import {listAssistantReferences,resolveAssistantReferences} from '../../shared/api/comicScreenplayAssistantReferences.js';
 import ComicAssistantShotReferencePicker from './ComicAssistantShotReferencePicker.jsx';
+import {readAttachmentIdentity} from './comic-assistant-text-attachments.js';
 import {mergeShotPreview,replaceBoardReference} from './comic-assistant-shot-references.js';
 
-const labels={project_source:'作品原文',document:'已保存正文',chapter_source:'章节原文',chapter_script:'章节正文',storyboard:'分镜',asset_text:'资产文字'};
+const labels={attachment_text:'文件文字',project_source:'作品原文',document:'已保存正文',chapter_source:'章节原文',chapter_script:'章节正文',storyboard:'分镜',asset_text:'资产文字'};
 const key=r=>JSON.stringify([r.kind,r.id,r.shot_ids||[]]);
 const identity=(a,b)=>a.kind===b.kind&&a.id===b.id;
 const rangeLabel=r=>r.range_label||(r.shot_ids?.length?`已选${r.shot_ids.length}镜`:'');
@@ -14,23 +15,23 @@ export function AssistantReferenceHistory({references}){
 }
 export default function ComicAssistantReferencePicker({projectId,sessionId,references=[],onChange,disabled=false}){
  const [open,setOpen]=useState(false),[rows,setRows]=useState([]),[selected,setSelected]=useState([]),[preview,setPreview]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(''),[offset,setOffset]=useState(0),[total,setTotal]=useState(0),[shotTarget,setShotTarget]=useState(null);
- const sequence=useRef(0),activeChild=useRef(null),scope=JSON.stringify([projectId,sessionId]),scopeRef=useRef(scope);scopeRef.current=scope;
+ const sequence=useRef(0),activeChild=useRef(null),pageIdentity=readAttachmentIdentity(),scope=JSON.stringify([pageIdentity,projectId,sessionId]),scopeRef=useRef(scope);scopeRef.current=scope;
  function invalidate(){sequence.current++;setPreview(null);setBusy('')}
  useEffect(()=>{sequence.current++;activeChild.current=null;setOpen(false);setShotTarget(null);setRows([]);setSelected([]);setPreview(null);setBusy('');return()=>{sequence.current++;activeChild.current=null}},[scope]);
  useEffect(()=>{if(disabled){invalidate();activeChild.current=null;setShotTarget(null);setOpen(false)}},[disabled]);
  async function load(next=0){
   const ticket=++sequence.current,capturedScope=scope;setBusy('directory');setError('');
-  try{const data=await listAssistantReferences(projectId,sessionId,next);if(ticket!==sequence.current||scopeRef.current!==capturedScope)return;setRows(prev=>next?[...prev,...data.references]:data.references);setOffset(data.next_offset);setTotal(data.total)}
-  catch(e){if(ticket===sequence.current&&scopeRef.current===capturedScope)setError(e.message||'引用目录读取失败')}
-  finally{if(ticket===sequence.current&&scopeRef.current===capturedScope)setBusy('')}
+  try{const data=await listAssistantReferences(projectId,sessionId,next);if(ticket!==sequence.current||(scopeRef.current!==capturedScope||readAttachmentIdentity()!==pageIdentity))return;setRows(prev=>next?[...prev,...data.references]:data.references);setOffset(data.next_offset);setTotal(data.total)}
+  catch(e){if(ticket===sequence.current&&scopeRef.current===capturedScope&&readAttachmentIdentity()===pageIdentity)setError(e.message||'引用目录读取失败')}
+  finally{if(ticket===sequence.current&&scopeRef.current===capturedScope&&readAttachmentIdentity()===pageIdentity)setBusy('')}
  }
  function show(){invalidate();activeChild.current=null;setShotTarget(null);setSelected([...references]);setRows([]);setOpen(true);void load()}
  function toggle(row,checked){invalidate();setSelected(prev=>checked?(row.kind==='storyboard'?replaceBoardReference(prev,row):[...prev,row]):prev.filter(r=>!identity(r,row)))}
  async function inspect(){
   const ticket=++sequence.current,capturedScope=scope,selection=[...selected];setBusy('preview');setPreview(null);setError('');
-  try{const data=await resolveAssistantReferences(projectId,sessionId,selection);if(ticket===sequence.current&&scopeRef.current===capturedScope)setPreview(mergeShotPreview(data.references,selection))}
-  catch(e){if(ticket===sequence.current&&scopeRef.current===capturedScope){setPreview(null);setError(e.message||'引用已变化，请重新选择')}}
-  finally{if(ticket===sequence.current&&scopeRef.current===capturedScope)setBusy('')}
+  try{const data=await resolveAssistantReferences(projectId,sessionId,selection);if(ticket===sequence.current&&scopeRef.current===capturedScope&&readAttachmentIdentity()===pageIdentity)setPreview(mergeShotPreview(data.references,selection))}
+  catch(e){if(ticket===sequence.current&&scopeRef.current===capturedScope&&readAttachmentIdentity()===pageIdentity){setPreview(null);setError(e.message||'引用已变化，请重新选择')}}
+  finally{if(ticket===sequence.current&&scopeRef.current===capturedScope&&readAttachmentIdentity()===pageIdentity)setBusy('')}
  }
  function close(){invalidate();activeChild.current=null;setShotTarget(null);setOpen(false)}
  function openShots(board){
