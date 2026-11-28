@@ -77,7 +77,35 @@ type RunLease struct {
 	Fence                   int64
 }
 
+// Keep the historical request bytes local to this journal. Conversion from the
+// shared type checks every field at compile time, including future additions.
+type textRequestFingerprintWire struct {
+	Timeout             time.Duration  `json:",omitzero"`
+	ExtraBody           map[string]any `json:",omitzero"`
+	Messages            []batchfactoryv11.TextCompletionMessage
+	SystemPrompt        string
+	UserPrompt          string
+	Temperature         float64
+	MaxTokens           int
+	DisableJSONResponse bool
+	OmitTemperature     bool `json:",omitempty"`
+	OmitMaxTokens       bool `json:",omitempty"`
+}
+
 func fingerprint(value any) string {
+	switch request := value.(type) {
+	case batchfactoryv11.TextCompletionRequest:
+		value = textRequestFingerprintWire(request)
+	case *batchfactoryv11.TextCompletionRequest:
+		if request != nil {
+			wire := textRequestFingerprintWire(*request)
+			value = &wire
+		}
+	}
+	return fingerprintJSON(value)
+}
+
+func fingerprintJSON(value any) string {
 	raw, _ := json.Marshal(value)
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])

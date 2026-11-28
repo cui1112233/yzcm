@@ -502,9 +502,12 @@ func journalCompletePrepared(ctx context.Context, key string, p batchfactoryv11.
 		}
 		if old, ok := e.Calls[key]; ok {
 			record = old
-			if old.Fingerprint != hash {
+			if old.Fingerprint != hash && old.Fingerprint != fingerprintJSON(request) {
 				return conflict()
 			}
+			// Existing confirmations are bound to the persisted encoding's hash.
+			// Both accepted digests contain the complete current request values.
+			hash = old.Fingerprint
 			if old.State == "may_have_sent" {
 				return unknownResult()
 			}
