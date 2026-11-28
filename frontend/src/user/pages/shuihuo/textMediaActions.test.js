@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as api from '../../../shared/api/batchFactoryText.js';
+import { setToken, setVerifiedImpersonation } from '../../../shared/api/client.js';
 
 test('输入标红行号自动启用指定行并保留对话规则', async () => {
   const { layoutWithHighlightLines, paginationSettingsChanged, textCharacterCount } = await import('./textMediaActions.js');
@@ -12,7 +13,14 @@ test('输入标红行号自动启用指定行并保留对话规则', async () =>
 });
 
 test('预览请求传递取消信号和服务端对比度提示', async () => {
-  globalThis.localStorage = {getItem: () => null};
+  const storage = new Map();
+  globalThis.localStorage = {
+    getItem: key => storage.get(key) || null,
+    setItem: (key, value) => storage.set(key, String(value)),
+    removeItem: key => storage.delete(key)
+  };
+  setToken('text-preview-fixture');
+  setVerifiedImpersonation({actorUsername:'fixture', username:'fixture', impersonationId:'none'});
   const controller = new AbortController();
   let signal;
   globalThis.fetch = async (_, options) => {
