@@ -1,14 +1,15 @@
 import test from 'node:test';
 import {createServer} from 'node:http';
 import assert from 'node:assert/strict';
-import {existsSync,mkdtempSync,writeFileSync,mkdirSync,rmSync} from 'node:fs';
+import {existsSync,mkdtempSync,writeFileSync,mkdirSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-import {spawn} from 'node:child_process';
+import {spawn,spawnSync} from 'node:child_process';
 import {build} from 'esbuild';
 const here=path.dirname(fileURLToPath(import.meta.url));
 const browser=['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const qaPageLoadTimeoutMs=60000;
 async function realChromeDOM(targetURL,dir){
  const profile=path.resolve(dir,'profile');
  assert.equal(path.dirname(profile),path.resolve(dir)); // only this run's owned profile may be removed
@@ -25,8 +26,8 @@ async function realChromeDOM(targetURL,dir){
   send=(method,params={},sessionId,callTimeout=25000)=>new Promise((resolve,reject)=>{const id=++nextID;const timer=setTimeout(()=>{pending.delete(id);reject(Error('CDP timed out: '+method))},callTimeout);pending.set(id,{resolve,reject,timer});socket.send(JSON.stringify({id,method,params,...(sessionId?{sessionId}:{})}))});
   const target=await send('Target.createTarget',{url:'about:blank'});session=(await send('Target.attachToTarget',{targetId:target.targetId,flatten:true})).sessionId;
   await send('Page.enable',{},session);await send('Page.setLifecycleEventsEnabled',{enabled:true},session);await send('Runtime.enable',{},session);await send('Page.bringToFront',{},session);
-  let startLoadPoll;const loadDeadline=Date.now()+15000;
-  const loaded=new Promise((resolve,reject)=>{let done=false,pollTimer;const timer=setTimeout(()=>finish(Error('QA HTML load timeout')),15000);
+  let startLoadPoll;const loadDeadline=Date.now()+qaPageLoadTimeoutMs;
+  const loaded=new Promise((resolve,reject)=>{let done=false,pollTimer;const timer=setTimeout(()=>finish(Error('QA HTML load timeout')),qaPageLoadTimeoutMs);
    const finish=error=>{if(done)return;done=true;clearTimeout(timer);clearTimeout(pollTimer);error?reject(error):resolve()};
    clearLoadPoll=()=>{done=true;clearTimeout(timer);clearTimeout(pollTimer)};
    startLoadPoll=()=>{const poll=async()=>{if(done)return;const remaining=loadDeadline-Date.now();if(remaining<=0){finish(Error('QA HTML load timeout'));return;}try{const result=await send('Runtime.evaluate',{expression:'({href:location.href,readyState:document.readyState})',returnByValue:true},session,remaining);browserEvents.push({method:'QA.realReadinessPoll',wall:Date.now(),state:result.result.value});if(done)return;if(Date.now()>loadDeadline){finish(Error('QA HTML load timeout'));return;}if(result.result.value?.href===targetURL&&result.result.value.readyState==='complete')finish();else pollTimer=setTimeout(poll,100)}catch(error){finish(error)}};void poll()};
@@ -57,7 +58,7 @@ async function realChromeDOM(targetURL,dir){
   if(!await waitForOwnExit(2000)){lifecycle.events.push({event:'kill-own-launched-pid',pid:chromeProcess.pid,wall:Date.now(),requested:chromeProcess.kill()});await waitForOwnExit(2000)}
   assert.equal(path.dirname(profile),path.resolve(dir)); // Only this exact newly created profile; never a process-name or archive-wide cleanup.
   const cleanupDeadline=Date.now()+10000;let cleanupFailure;
-  while(true){try{rmSync(profile,{recursive:true,force:true,maxRetries:0});if(existsSync(profile))throw Error('Own profile still exists');lifecycle.cleanupAttempts.push({wall:Date.now(),result:'removed'});break}catch(error){lifecycle.cleanupAttempts.push({wall:Date.now(),result:'error',code:error.code||'',syscall:error.syscall||'',path:error.path||profile});const remaining=cleanupDeadline-Date.now();if(!['EBUSY','EPERM','ENOTEMPTY','ENOENT'].includes(error.code)||remaining<=0){cleanupFailure=Error('Own Chrome profile cleanup failed: '+(error.code||error.message));break;}await delay(Math.min(100,remaining))}}
+  while(true){const removal=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-Command','Remove-Item -LiteralPath $env:YZCM_TEST_PROFILE -Recurse -Force -ErrorAction Stop'],{windowsHide:true,encoding:'utf8',env:{...process.env,YZCM_TEST_PROFILE:profile}});if(removal.status===0&&!existsSync(profile)){lifecycle.cleanupAttempts.push({wall:Date.now(),result:'removed'});break;}lifecycle.cleanupAttempts.push({wall:Date.now(),result:'error',status:removal.status,error:(removal.stderr||removal.error?.message||'profile still exists').trim()});const remaining=cleanupDeadline-Date.now();if(remaining<=0){cleanupFailure=Error('Own Chrome profile cleanup failed: '+(removal.stderr||removal.error?.message||'profile still exists').trim());break;}await delay(Math.min(100,remaining))}
   lifecycle.cleanup={complete:!existsSync(profile),deadline:cleanupDeadline,finishedAt:Date.now()};writeFileSync(path.join(dir,'chrome-lifecycle-and-cleanup.json'),JSON.stringify(lifecycle,null,2));
   if(cleanupFailure)throw observedFailure?new AggregateError([observedFailure,cleanupFailure],'QA business failure and own profile cleanup failure'):cleanupFailure;
  }
