@@ -17,7 +17,18 @@ import (
 
 // Retain the editor's existing breaks whenever the upstream material still matches.
 // An explicit reflow request discards manual boundaries and runs the paginator.
-func (a textAPI) prepareDrafts(x textRequest, d txt.Document, snap textSnapshot, previous txt.Version, text string, reflow bool) ([]txt.PageDraft, error) {
+func preparationDraft(page txt.Page, applyStyleToAll bool) txt.PageDraft {
+	draft := page.PageDraft
+	if applyStyleToAll && !page.Locked {
+		draft.Layout = nil
+		draft.Background = nil
+		draft.ClearLayout = true
+		draft.ClearBackground = true
+	}
+	return draft
+}
+
+func (a textAPI) prepareDrafts(x textRequest, d txt.Document, snap textSnapshot, previous txt.Version, text string, reflow, applyStyleToAll bool) ([]txt.PageDraft, error) {
 	measure := (txt.Renderer{}).MeasureFunc(x)
 	if d.ActiveVersionID != "" {
 		var old textSnapshot
@@ -34,7 +45,8 @@ func (a textAPI) prepareDrafts(x textRequest, d txt.Document, snap textSnapshot,
 				if p.VersionID != previous.ID {
 					return nil, txt.ErrConflict
 				}
-				_, style, err := txt.ResolvePageStyle(snap.PageStyle, p.PageDraft, txt.PagePatch{})
+				draft := preparationDraft(p, applyStyleToAll)
+				_, style, err := txt.ResolvePageStyle(snap.PageStyle, draft, txt.PagePatch{})
 				if err != nil {
 					return nil, err
 				}
@@ -57,7 +69,7 @@ func (a textAPI) prepareDrafts(x textRequest, d txt.Document, snap textSnapshot,
 						return nil, fmt.Errorf("%w：第 %d 页文字放不下，请调整字号或选择重新分页", txt.ErrConflict, p.Ordinal)
 					}
 				}
-				drafts = append(drafts, p.PageDraft)
+				drafts = append(drafts, draft)
 			}
 			return drafts, nil
 		}

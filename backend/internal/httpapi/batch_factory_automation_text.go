@@ -386,7 +386,7 @@ func (c *BatchAutomationCoordinator) configureTextWorkflow(repo txt.Repository, 
 					return err
 				}
 			}
-			drafts, err := a.prepareDrafts(x, d, snap, prev, prod.ProductionText, reflow)
+			drafts, err := a.prepareDrafts(x, d, snap, prev, prod.ProductionText, reflow, false)
 			if err != nil {
 				return err
 			}

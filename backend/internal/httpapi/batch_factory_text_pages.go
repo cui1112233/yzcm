@@ -137,6 +137,7 @@ type textInput struct {
 	ExpectedDocumentRevision int64   `json:"expectedDocumentRevision"`
 	Text                     *string `json:"text,omitempty"`
 	Reflow                   bool    `json:"reflow,omitempty"`
+	ApplyStyleToAll          bool    `json:"applyStyleToAll,omitempty"`
 	Offset                   int     `json:"offset"`
 	txt.PagePatch
 	VersionID         string   `json:"versionId"`
@@ -320,7 +321,16 @@ func (a textAPI) prepare(w http.ResponseWriter, r *http.Request, x textRequest) 
 		return err
 	}
 	version := txt.VersionInput{ProductionText: b.SourceText, SensitiveMode: stringValue(state["mode"]), ChangeTrace: trace}
-	drafts, err := a.prepareDrafts(x, doc, snap, previous, version.ProductionText, in.Reflow)
+	if in.ApplyStyleToAll && in.Reflow {
+		pages, listErr := a.repo.ListPages(x, x.scope)
+		if listErr != nil && !absent {
+			return listErr
+		}
+		if slices.ContainsFunc(pages, func(page txt.Page) bool { return page.Locked }) {
+			return fmt.Errorf("%w：存在已锁定的上传页，不能重新分页", txt.ErrLocked)
+		}
+	}
+	drafts, err := a.prepareDrafts(x, doc, snap, previous, version.ProductionText, in.Reflow, in.ApplyStyleToAll)
 	if err != nil {
 		return err
 	}
