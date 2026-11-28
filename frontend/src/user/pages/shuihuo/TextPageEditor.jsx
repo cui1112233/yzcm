@@ -37,7 +37,7 @@ export function useDraftPreview(batchId,bookId,session) {
   return key && view.key===key ? view : {};
 }
 
-export function TextPageEditor({session,onDraft,onSave,onCancel,onApplyBackground,onUploading,busy,stale,impact,fonts,batchId,bookId,contrastWarning=''}) {
+export function TextPageEditor({session,onDraft,onSave,onCancel,onApplyBookStyle,onUploading,busy,stale,impact,fonts,batchId,bookId,contrastWarning=''}) {
   const {draft,cover}=session;
   const bookPagination = !cover && paginationSettingsChanged(session.base.layout,draft.layout);
   const [items,setItems]=useState([]);
@@ -88,7 +88,7 @@ export function TextPageEditor({session,onDraft,onSave,onCancel,onApplyBackgroun
     {stale && <p role="alert">此页版本已更新。请复制需要保留的修改，再重新打开排版调整。</p>}
     <div className="text-editor-actions">
       <button type="button" disabled={stale||impact==='none'||(!cover&&!draft.text.trim())} onClick={onSave}>{cover?'保存封面设置':bookPagination?'保存并整本重新分页':'保存本页'}</button>
-      {!cover && <button type="button" title="更新使用整书背景的文字页，保留单页背景和已锁定的图片。" disabled={stale || draft.text!==session.base.text || Object.keys(draft.layout).some(k=>draft.layout[k]!==session.base.layout[k])} onClick={onApplyBackground}>背景应用到整本书</button>}
+      {!cover && <button type="button" title="把当前页的背景、字体、字号、颜色和间距沿用到全部文字页，不复制正文。" disabled={stale} onClick={onApplyBookStyle}>沿用到全部文字页</button>}
       <button type="button" onClick={onCancel}>关闭调整</button>
     </div>
   </fieldset></ConfigProvider>;

@@ -5,7 +5,7 @@ import * as api from '../../../shared/api/batchFactoryText.js';
 import { getBatch, saveBookOverride, publishTextCollection, getTextPublishStatus } from '../../../shared/api/batchFactoryV12.js';
 import AuthenticatedTextPageImage from './AuthenticatedTextPageImage.jsx';
 import { canCreateTextCollection, textBookCompletion, textPagePresentation, textPageDirtyImpact } from './textMediaState.js';
-import { initialPageDraft,pageChanges,splitChoices,uploadLabel,paginationSettingsChanged,textCharacterCount,layoutFields } from './textMediaActions.js';
+import { initialPageDraft,pageChanges,splitChoices,uploadLabel,paginationSettingsChanged,textCharacterCount,layoutFields,bookStyleChanges,bookStyleNeedsReflow } from './textMediaActions.js';
 import { TextPageEditor,useDraftPreview } from './TextPageEditor.jsx';
 import { textPublishImageProgress, textPublishStatus } from './batchFactoryBookState.js';
 import { textRetryConfirmation, textUploadControl } from './batchFactoryNovelListHelpers.js';
@@ -211,7 +211,7 @@ function TextBookLibrary({ batchId, book, settings = {}, initialPageId, initialT
     catch (e) { setActionError(e.message || '操作失败'); reload(); }
     finally { actionLock.current=false;setBusy(''); }
   }
-  async function saveBookPatch(changes, reflow = false) {
+  async function saveBookPatch(changes, reflow = false, prepareChanges = {}) {
     const update=updateTextProductionSettings(session.bookSettings.patch,changes);
     try {
       const saved=await saveBookOverride(batchId,book.id,{...update,expectedRevision:session.bookSettings.revision});
@@ -226,7 +226,7 @@ function TextBookLibrary({ batchId, book, settings = {}, initialPageId, initialT
       throw e;
     }
     try {
-      return await prepareTextBook(batchId,book.id,{expectedRevision:session.docRev,...(reflow?{reflow:true}:{})});
+      return await prepareTextBook(batchId,book.id,{expectedRevision:session.docRev,...(reflow?{reflow:true}:{}),...prepareChanges});
     } catch(e) {
       setSession(null);
       await onSaved?.();
@@ -282,10 +282,18 @@ function TextBookLibrary({ batchId, book, settings = {}, initialPageId, initialT
     const latest=await listTextPages(batchId,book.id);
     if(latest.document && !latest.document.coverArtifactId && !latest.document.coverLocked)await api.renderTextCover(batchId,book.id,{expectedRevision:latest.document.revision});
   }
-  async function applyBookBackground() {
-    const result=await saveBookPatch({textBackground:session.draft.background});
+  async function applyBookStyle() {
+    if(session.base.text!==session.draft.text)throw Error('请先保存正文修改，再把排版沿用到全部文字页。');
+    const reflow=bookStyleNeedsReflow(session.draft.layout,doc?.configSnapshot?.layout || {});
+    if(reflow && pages.some(item=>item.locked))throw Error('存在已锁定的上传页，不能重新分页。请先解除锁定后再沿用。');
+    const message=reflow
+      ? `确认把当前页排版沿用到全部 ${pages.length} 个文字页吗？字号或间距发生变化，将智能重新分页；正文不会丢失。`
+      : `确认把当前页样式沿用到全部 ${pages.length} 个文字页吗？正文和分页位置不会改变。`;
+    if(!window.confirm(message))return;
+    const result=await saveBookPatch(bookStyleChanges(session.draft),reflow,{applyStyleToAll:true});
     setSession(null);selectCandidate('');
-    await renderUpdated((result.pages || []).filter(item=>!item.background));
+    if(reflow)setPageId(result.pages?.[0]?.id || '');
+    await renderUpdated(result.pages || []);
   }
   const renderCurrent=()=>cover?api.renderTextCover(batchId,book.id,{expectedRevision:doc.revision}):
     api.renderTextPage(batchId,book.id,page.id,{expectedRevision:page.revision});
@@ -375,7 +383,7 @@ function TextBookLibrary({ batchId, book, settings = {}, initialPageId, initialT
           </section>}
           {session && <TextPageEditor key={session.id} session={session} contrastWarning={live.warning} fonts={snapshot.fonts} batchId={batchId} bookId={book.id} busy={!!busy} stale={stale} impact={impact} onUploading={value=>{backgroundUploading.current=value;}}
             onDraft={fn=>setSession(s=>s?.id===session.id?{...s,draft:fn(s.draft)}:s)} onCancel={discard}
-            onSave={()=>run('save',saveEdit)} onApplyBackground={()=>run('background',applyBookBackground)}/>}
+            onSave={()=>run('save',saveEdit)} onApplyBookStyle={()=>run('book-style',applyBookStyle)}/>}
           {!loading && !error && !session && <section className="text-media-operation-section"><h4>整书操作</h4><div className="text-media-operation-grid is-pair"><button type="button" disabled={!!busy} onClick={()=>run('prepare',()=>prepareTextBook(batchId,book.id,doc?{expectedRevision:doc.revision}:{}))}>{doc?'更新文字页':'准备文字页'}</button>
           {doc && !session && <button type="button" disabled={!!busy} onClick={()=>{if(window.confirm('按当前排版重新分配页数？手动拆页位置可能变化。'))void run('reflow',()=>prepareTextBook(batchId,book.id,{expectedRevision:doc.revision,reflow:true}));}}>重新分页</button>}
           </div></section>}

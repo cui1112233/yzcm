@@ -25,6 +25,17 @@ test('文本合集预览只列文字页，不把作品封面放进合集', () =>
   assert.doesNotMatch(source, /setCollectionImage\(''\)>封面/);
 });
 
+test('文字页样式可以沿用整本且明确请求清除单页覆盖', () => {
+  const panel = readFileSync(new URL('./TextMediaPanel.jsx', import.meta.url), 'utf8');
+  const editor = readFileSync(new URL('./TextPageEditor.jsx', import.meta.url), 'utf8');
+  assert.match(editor, /沿用到全部文字页/);
+  assert.doesNotMatch(editor, /背景应用到整本书/);
+  assert.match(panel, /applyStyleToAll:true/);
+  assert.match(panel, /bookStyleChanges\(session\.draft\)/);
+  assert.match(panel, /bookStyleNeedsReflow/);
+  assert.match(panel, /存在已锁定的上传页/);
+});
+
 const browser = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(path => path && existsSync(path));
 test('媒体库标签、翻页、刷新保留选中页，仅在生成中轮询', {skip:!browser}, async () => {
@@ -35,6 +46,9 @@ test('媒体库标签、翻页、刷新保留选中页，仅在生成中轮询',
       import React from 'react';
       import { createRoot } from 'react-dom/client';
       import TextMediaDialog from './TextMediaDialog.jsx';
+      import {setToken} from '../../../shared/api/client.js';
+      import {rememberVerifiedImpersonation} from '../../../shared/api/accountImpersonationState.js';
+      setToken('test-token');rememberVerifiedImpersonation({actorUsername:'alice',username:'alice',impersonationId:'self'},'test-token');
       window.addEventListener('error',event=>{document.body.dataset.runtimeError=event.error?.message || event.message});
       const root = createRoot(document.getElementById('root'));
       const sleep = t=>new Promise(r=>setTimeout(r,t));
@@ -67,7 +81,7 @@ test('媒体库标签、翻页、刷新保留选中页，仅在生成中轮询',
         else if(path.endsWith('/split')||path.endsWith('/merge'))items={pages:[{id:'p1'},{id:'p2'}]};
         else if(path.endsWith('text-pages')){
           reads++;
-          items={document:{id:'doc',revision:4,activeVersionId:'v',paginationVersion:1,coverLocked},artifacts:[],sentenceBreaks:[6,9],pages:[
+          items={document:{id:'doc',revision:4,activeVersionId:'v',paginationVersion:1,coverLocked,configSnapshot:{layout:{fontId:'noto-sans-sc',fontSize:44,fontWeight:400,lineHeight:1.65,paragraphSpacing:24,padding:96,align:'left',textColor:'#FFFFFF',highlightColor:'#E53935',highlightRules:'off',highlightLines:'1,3',maxHeightRatio:.75,targetCharacters:150,paginationMode:'auto',aspectRatio:'3:4'},background:{kind:'color',color:'#111318'}}},artifacts:[],sentenceBreaks:[6,9],pages:[
             {id:'p1',ordinal:1,startOffset:0,endOffset:9,revision:2,status:rendering?'rendering':'pending',text:'第一段完整。后句。'},
             {id:'p2',ordinal:2,status:'pending',text:saved?.text || '第二段完整。',revision:3,locked}]};
           if(ready){
@@ -179,12 +193,14 @@ test('媒体库标签、翻页、刷新保留选中页，仅在生成中轮询',
         if(saved.text!=='最终手改。'||saved.expectedRevision!==3||saved.expectedDocumentRevision!==4||saved.reflow!==true)throw Error('保存未带草稿、局部分页和两个版本号');
         await until(()=>mutations.some(([path,b])=>path.endsWith('/p2/render')&&JSON.parse(b).expectedRevision===4));
         await until(()=>mutations.some(([path,b])=>path.endsWith('/downstream/render')&&JSON.parse(b).expectedRevision===5));
+        confirmRestore=true;
         for(let i=0;i<2;i++){
           button('排版调整').click();await until(area);
-          button('背景应用到整本书').click();await until(()=>!area());
+          button('沿用到全部文字页').click();await until(()=>!area());
         }
+        confirmRestore=false;
         const prep=mutations.filter(([path])=>path.endsWith('text-prepare'));
-        if(prep.length!==4||bookWrites!==2||prep.some(([,b])=>JSON.parse(b).reflow))throw Error('整书背景触发错误分页');
+        if(prep.length!==4||bookWrites!==2||prep.slice(-2).some(([,b])=>JSON.parse(b).reflow||JSON.parse(b).applyStyleToAll!==true))throw Error('整书样式请求错误');
         const upload=label=>{
           const input=document.querySelector('input[type=file][aria-label="'+label+'"]');if(!input)throw Error('缺少'+label);
           const transfer=new DataTransfer();transfer.items.add(new File(['test'],'用户成品.png',{type:'image/png'}));
