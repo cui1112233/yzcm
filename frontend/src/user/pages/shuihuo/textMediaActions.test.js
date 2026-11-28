@@ -42,3 +42,27 @@ test('文字页编辑动作携带两级版本和绝对句末位置',async () => 
   assert.equal(uploadLabel({id:'c',status:'uploaded'}),'再次上传');
   assert.equal(uploadLabel({id:'c',status:'ready'}),'上传网络');
 });
+
+test('沿用整书只复制排版样式并准确判断是否需要重新分页', async () => {
+  const {bookStyleChanges, bookStyleNeedsReflow} = await import('./textMediaActions.js');
+  const draft={
+    text:'本页正文不能被复制',
+    background:{kind:'asset',id:'paper-01'},
+    layout:{
+      paginationMode:'target', targetCharacters:150, aspectRatio:'3:4',
+      fontId:'long-cang', fontSize:44, fontWeight:500, lineHeight:1.8,
+      paragraphSpacing:32, padding:96, align:'left', textColor:'#FFFFFF',
+      highlightColor:'#E53935', maxHeightRatio:75,
+      highlightRules:'dialogue,lines', highlightLines:'1,3'
+    }
+  };
+  assert.deepEqual(bookStyleChanges(draft), {
+    textBackground:{kind:'asset',id:'paper-01'},
+    textFontId:'long-cang', textFontSize:44, textFontWeight:500,
+    textLineHeight:1.8, textParagraphSpacing:32, textPadding:96,
+    textAlign:'left', textColor:'#FFFFFF', textHighlightColor:'#E53935',
+    textMaxHeightRatio:75, textHighlightRules:'dialogue,lines', textHighlightLines:'1,3'
+  });
+  assert.equal(bookStyleNeedsReflow(draft.layout,{...draft.layout,fontSize:40}),true);
+  assert.equal(bookStyleNeedsReflow(draft.layout,{...draft.layout,textColor:'#111111',highlightRules:'off'}),false);
+});
