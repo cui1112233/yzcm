@@ -10,20 +10,19 @@ import { renderToStaticMarkup } from 'react-dom/server';
 const pageURL = name => new URL(name, import.meta.url);
 const pageSource = name => readFileSync(pageURL(name), 'utf8');
 
-test('profile uses formal role and known quota in each visible identity and quota section', () => {
+test('profile keeps the canonical role badge in both identity areas and the energy icon beside the name', () => {
   const profile = pageSource('./ProfilePage.jsx');
   assert.equal((profile.match(/<RoleBadge canonicalRole=\{member\.canonicalRole\}/g) || []).length, 2);
   assert.equal((profile.match(/mergeProfileMember\(current\.member, result\.member\)/g) || []).length, 2);
-  assert.match(profile, /title="当前身份"[^\n]*<strong>\{membershipRole\}/);
-  assert.match(profile, /readMonthlyTokenLimit\(/);
-  assert.match(profile, /暂不可用/);
+  assert.match(profile, /<RoleEnergyIcon role=\{membershipRole\} size=\{42\} \/><strong>\{member\.displayName \|\| member\.username\}<\/strong>/);
+  assert.match(profile, /<span>当前身份<\/span><RoleBadge canonicalRole=\{member\.canonicalRole\} compact \/>/);
   assert.doesNotMatch(profile, /member\.role\s*(?:===|\?)/);
 });
 
 test('four canonical role labels remain visible after profile and avatar changes', async () => {
   const bundle = await build({
     entryPoints: [fileURLToPath(pageURL('./accountCenterShared.jsx'))],
-    platform: 'node', packages: 'external', format: 'cjs', bundle: true, write: false, jsx: 'automatic'
+    platform: 'node', packages: 'external', format: 'cjs', bundle: true, write: false, jsx: 'automatic', loader: { '.png': 'dataurl' }
   });
   const module = { exports: {} };
   new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports);
