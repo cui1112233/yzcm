@@ -113,6 +113,11 @@ if ($CheckOnly) {
   exit $LASTEXITCODE
 }
 
+. (Join-Path $PSScriptRoot 'local-assistant-storage.ps1')
+if (Import-LocalAssistantStorage) {
+  Write-Output 'Private attachment storage loaded from this Windows account encrypted configuration.'
+}
+
 $binaryPath = if ([string]::IsNullOrWhiteSpace($BinaryPath)) {
   Join-Path $repo 'backend/qiantie-local.exe'
 } else {
