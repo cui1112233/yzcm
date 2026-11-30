@@ -76,3 +76,13 @@
 - [ ] 用 `git diff --check`、`git status --short` 和精确 diff 检查没有夹带无关修改。
 - [ ] 按 `superpowers:verification-before-completion` 重新运行最终证据命令，再汇报已完成范围、测试结果、提交 SHA、尚未执行的线上/旧任务恢复范围。
 
+## Execution Result (2026-11-30)
+
+- [x] 本地渲染标记已从三个可能结果扩展为 128 位多像素标记；1000 个任务种子回归测试无重复。
+- [x] 最终 N8 上传字节会在压缩/转码后增加每页独立隐形标记；PNG 只保存不可逆私有摘要。
+- [x] 同一任务摘要稳定，不同用户、任务、书、合集、页码或源文件摘要会产生不同结果。
+- [x] `IMAGE_ALREADY_IN_CAROUSEL` 自愈会清除旧合集、旧发布意图、旧图片 ID/签名和未确认回执引用，并退回 `text_render`。
+- [x] 相关包测试和后端全量 `go test ./... -count=1` 通过。
+- [x] 本机 Go embed 二进制已重建并在 4001 启动，`/health` 与 `/api/runtime-build-info` 校验通过。
+- [x] 未执行真实 N8 上传、历史任务重跑、远端推送或生产部署。
+
