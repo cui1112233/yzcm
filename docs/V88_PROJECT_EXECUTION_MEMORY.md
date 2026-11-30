@@ -79,6 +79,10 @@
 - 上一稳定 SHA
 - 自动健康检查与失败回滚
 
+### 发布记录
+
+- 2026-11-30：`v88` @ `ff0a44cfe9333ed99a1884e37f6bf4def393a0a6` 发布到生产（批量工厂同书多版本防撞车：渲染唯一种子 + 同批次文本查重跳过 + 跳过书重新生成/继续生成）。二进制 SHA-256 `a82aed4eecd0…84a243b`，发布包 `.release/go-embedded/20261130-154304-ff0a44cfe933`。回滚点：`/opt/www/qiantie/qiantie.rollback-20261130-154155`（旧二进制 SHA-256 `1bdd0931…e6af1`）。systemd 健康检查通过、HTTP 200。收尾的历史版本清理脚本因自身 bug（`f: parameter not set`）未执行，不影响本次发布。
+
 ## 7. 现有技术栈约定
 
 - API / 后端：Go（Golang），编译为二进制。
