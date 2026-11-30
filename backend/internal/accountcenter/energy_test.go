@@ -35,7 +35,8 @@ func TestEnergyWalletReportsAuthoritativeAmountOrAvailability(t *testing.T) {
 				return test.reading, test.err
 			})}
 			value := s.balance(context.Background(), "team-a")
-			if value.Available != (test.reason == "") || value.Reason != test.reason || value.Unit != EnergyUnit {
+			wantAvailable := test.reason == "" || test.reason == "wallet_stale"
+			if value.Available != wantAvailable || value.Reason != test.reason || value.Unit != EnergyUnit {
 				t.Fatalf("unexpected availability: %+v", value)
 			}
 			if value.Available && (value.Amount == nil || *value.Amount != test.reading.Amount) || !value.Available && value.Amount != nil {

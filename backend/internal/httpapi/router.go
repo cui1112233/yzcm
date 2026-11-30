@@ -81,6 +81,7 @@ type RouterOptions struct {
 	YZCMModelCatalog                yzcmmodels.Reader
 	YZCMAdmin                       yzcmadmin.Client
 	YZCMProvisioner                 accountcenter.YZCMProvisioning
+	EnergyWallet                    accountcenter.EnergyWallet
 	SessionResolver                 func(context.Context, string) (BridgeIdentity, error)
 	Slice                           int
 	RegisterV11                     func(*http.ServeMux)
@@ -172,6 +173,11 @@ func NewRouter(options RouterOptions) http.Handler {
 	if options.YZCMProvisioner == nil {
 		if bindings, ok := options.AccountCenterStore.(accountcenter.YZCMBindingStore); ok {
 			options.YZCMProvisioner = &accountcenter.YZCMProvisioner{Bindings: bindings, Remote: options.YZCMAdmin}
+		}
+	}
+	if options.EnergyWallet == nil {
+		if bindings, ok := options.AccountCenterStore.(accountcenter.YZCMBindingStore); ok {
+			options.EnergyWallet = accountcenter.NewYZCMTeamWallet(bindings, options.YZCMAdmin, options.Now)
 		}
 	}
 	resolveRuntimeModelOwner := func(owner string) string {
@@ -587,7 +593,7 @@ func NewRouter(options RouterOptions) http.Handler {
 	RegisterMemberProfileRoutes(root, auth, options.MemberProfileStore, options.AuthStore, options.MemberAvatarDir)
 	RegisterMFARoutes(root, auth, options.MemberProfileStore, options.AuthStore)
 	registerAccountCenterAdmin(root, auth, options.YZCMProvisioner)
-	registerAccountCenterEnergy(root, auth, options.Now)
+	registerAccountCenterEnergy(root, auth, options.Now, options.EnergyWallet)
 	registerYZCMModelCatalog(root, auth, options.YZCMModelCatalog)
 	RegisterAccountAdminReadCompat(root, auth)
 	RegisterAccountTransferCompat(root, auth)

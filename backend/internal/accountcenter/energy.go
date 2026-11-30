@@ -75,6 +75,7 @@ type EnergyWalletReading struct {
 	Amount    string
 	Available bool
 	Stale     bool
+	Reason    string
 	UpdatedAt *time.Time
 }
 
@@ -379,13 +380,20 @@ func (p EnergyPage) withMore(readRows int) EnergyPage {
 func (s *EnergyService) balance(ctx context.Context, teamID string) EnergyBalance {
 	result := EnergyBalance{Unit: EnergyUnit, Reason: "wallet_unavailable"}
 	reading, err := s.wallet.ReadTeamBalance(ctx, teamID)
+	if reading.Reason != "" {
+		result.Reason = reading.Reason
+	}
 	if reading.UpdatedAt != nil {
 		at := reading.UpdatedAt.UTC()
 		result.UpdatedAt = &at
 	}
 	switch {
 	case err != nil:
-		result.Reason = "wallet_error"
+		if reading.Reason == "" {
+			result.Reason = "wallet_error"
+		}
+	case reading.Stale && reading.Available && energyDecimal.MatchString(reading.Amount):
+		result.Available, result.Amount, result.Reason = true, &reading.Amount, "wallet_stale"
 	case reading.Stale:
 		result.Reason = "wallet_stale"
 	case reading.Available && energyDecimal.MatchString(reading.Amount):

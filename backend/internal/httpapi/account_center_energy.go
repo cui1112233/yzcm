@@ -15,8 +15,12 @@ import (
 	"qiantie/backend/internal/accountcenter"
 )
 
-func registerAccountCenterEnergy(root *http.ServeMux, auth BridgeAuth, now func() time.Time) {
-	service := accountcenter.NewEnergyService(auth.AccountCenterStore, accountcenter.UnavailableEnergyWallet{}, now)
+func registerAccountCenterEnergy(root *http.ServeMux, auth BridgeAuth, now func() time.Time, wallets ...accountcenter.EnergyWallet) {
+	var wallet accountcenter.EnergyWallet = accountcenter.UnavailableEnergyWallet{}
+	if len(wallets) > 0 && wallets[0] != nil {
+		wallet = wallets[0]
+	}
+	service := accountcenter.NewEnergyService(auth.AccountCenterStore, wallet, now)
 	for _, resource := range []string{"overview", "energy", "energy/ledger", "energy/ranking", "energy/teams"} {
 		root.Handle("GET /api/account-center/"+resource, auth.AccountCenterMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if service == nil {
