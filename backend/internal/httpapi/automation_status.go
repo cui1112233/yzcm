@@ -488,10 +488,28 @@ func normalizeAlreadyUploadedAutomationStateInto(state *automationStateFile, cha
 				if raw, _ := entry["frozenTextSettings"].(string); raw != "" {
 					if err := automationRotateFrozenSeedJSON(entry); err == nil {
 						entry["textSeedHealed"] = true
+						entry["stage"] = "text_render"
 						entry["error"] = "检测到图片撞车，已自动更换渲染标识并安排重新上传"
 						entry["message"] = entry["error"]
 						entry["retryRequested"] = true
 						entry["retryAt"] = time.Now().Add(5 * time.Second)
+						for _, stale := range []string{
+							"textPendingPublishCollectionId",
+							"textCollectionId",
+							"textPublishIntentId",
+							"textPublishRequestKey",
+							"textPublishDispatchId",
+							"textPublishOperationId",
+							"textImageIDs",
+							"textImageSignatures",
+							"textPublishRecord",
+							"textPublishReceipt",
+							"publishState",
+							"publishError",
+							"retryReason",
+						} {
+							delete(entry, stale)
+						}
 						delete(entry, "needsManual")
 						changed, jobChanged, jobTouched = true, true, true
 						continue

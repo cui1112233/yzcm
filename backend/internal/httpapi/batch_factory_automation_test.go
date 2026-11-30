@@ -3813,9 +3813,18 @@ func TestAutomationBookSkippedLifecycle(t *testing.T) {
 func TestNormalizeTextPublishCollisionSelfHeal(t *testing.T) {
 	entry := map[string]any{
 		"bookId": "b", "status": "failed", "stage": "text_publish",
-		"error": "IMAGE_ALREADY_IN_CAROUSEL",
+		"error":                          "IMAGE_ALREADY_IN_CAROUSEL",
+		"textPendingPublishCollectionId": "old-pending-collection",
+		"textCollectionId":               "old-collection",
+		"textPublishIntentId":            "old-intent",
+		"textImageIDs":                   []any{135197.0, 135198.0},
+		"textImageSignatures":            []any{"old-signature-a", "old-signature-b"},
+		"textPublishRecord":              map[string]any{"status": "upload_incomplete", "collectionId": "old-collection"},
+		"textPublishReceipt":             map[string]any{"confirmed": false},
+		"publishState":                   "upload_incomplete",
+		"publishError":                   "IMAGE_ALREADY_IN_CAROUSEL",
 		"frozenTextSettings": string(mustJSON(batchfactoryv11.SettingsPatch{
-			"productionMode": mustJSON("text"),
+			"productionMode":       mustJSON("text"),
 			"renderUniquenessSeed": mustJSON("old-seed"),
 		})),
 	}
@@ -3825,6 +3834,24 @@ func TestNormalizeTextPublishCollisionSelfHeal(t *testing.T) {
 	}
 	if entry["status"] != "failed" || !automationBoolValue(entry["retryRequested"]) || !automationBoolValue(entry["textSeedHealed"]) {
 		t.Fatalf("healed entry must request an automatic retry once: %v", entry)
+	}
+	if entry["stage"] != "text_render" {
+		t.Fatalf("collision self-heal must restart the full text render, got stage %v", entry["stage"])
+	}
+	for _, stale := range []string{
+		"textPendingPublishCollectionId",
+		"textCollectionId",
+		"textPublishIntentId",
+		"textImageIDs",
+		"textImageSignatures",
+		"textPublishRecord",
+		"textPublishReceipt",
+		"publishState",
+		"publishError",
+	} {
+		if value, exists := entry[stale]; exists {
+			t.Fatalf("collision self-heal retained stale %s=%v", stale, value)
+		}
 	}
 	var frozen batchfactoryv11.SettingsPatch
 	if err := json.Unmarshal([]byte(entry["frozenTextSettings"].(string)), &frozen); err != nil {
