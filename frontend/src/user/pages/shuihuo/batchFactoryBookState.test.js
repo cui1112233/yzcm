@@ -733,3 +733,25 @@ test('an uploaded book stays completed even when a redundant retry leaves one st
   assert.equal(batchFactoryBatchProgress([book], runtime).failed, 0);
   assert.equal(batchFactoryBatchProgress([book], runtime).uploaded, 1);
 });
+
+test('skipped automation books surface the dedup notice and explicit regen eligibility', () => {
+  const book = { id: 'b2', title: '同一本书', sourceText: '正文' };
+  const completedSkip = batchFactoryBookState(book, {
+    productionMode: 'text',
+    automationBook: { status: 'skipped', stage: 'skipped', duplicateState: 'completed', duplicateOf: 'b1', message: '上一本任务已执行，这本已跳过', updatedAt: new Date().toISOString() },
+  });
+  assert.equal(completedSkip.status, 'skipped');
+  assert.equal(completedSkip.label, '已跳过');
+  assert.equal(completedSkip.detail, '上一本任务已执行，这本已跳过');
+  assert.equal(completedSkip.duplicateState, 'completed');
+
+  const inProgressSkip = batchFactoryBookState(book, {
+    productionMode: 'text',
+    automationBook: { status: 'skipped', stage: 'skipped', duplicateState: 'in_progress', duplicateOf: 'b1', message: '序号1正在生成同一本书，此任务已跳过' },
+  });
+  assert.equal(inProgressSkip.duplicateState, 'in_progress');
+  assert.equal(inProgressSkip.detail, '序号1正在生成同一本书，此任务已跳过');
+
+  assert.equal(automationBookNeedsRetry({ books: [{ bookId: 'b2', status: 'skipped', stage: 'skipped' }] }, 'b2'), null);
+  assert.equal(automationBookIsActive({ books: [{ bookId: 'b2', status: 'skipped', stage: 'skipped' }] }, 'b2'), false);
+});

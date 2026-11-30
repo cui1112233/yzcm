@@ -4984,6 +4984,43 @@ export function BatchFactoryNovelList({ batch, onBack, onBatchChanged, openAutom
       void Promise.allSettled([refreshBatch(), loadRuntimeStatus({ quiet: true })]);
     } finally { setActionBusy(''); }
   }
+  // 同批次查重跳过书的显式重跑入口：任务仍在执行时走插队（后端轮换种子并
+  // 绕过查重），任务已结束走重试入口；两条路径都会为新的一轮轮换渲染种子，
+  // 重新渲染出与前面任务不同的成品字节再上传。
+  async function rerunSkippedBook(book) {
+    if (!batch?.id || !book?.id || actionBusy) return;
+    const toastKey = `skipped-regen-${book.id}`;
+    const running = ['running', 'paused', 'needs_attention'].includes(String(automationStatus?.state || '').trim().toLowerCase());
+    message.loading({ content: '正在提交重新生成…', key: toastKey, duration: 0 });
+    try {
+      if (running) {
+        const result = await prioritizeBatchBook(batch.id, book.id);
+        setAutomationStatus(current => mergeAutomationLogSnapshot(current, resultData(result, 'automation') || current));
+        message.success({ content: '已插队，将跳过查重并重新渲染上传这一本', key: toastKey });
+      } else {
+        await retryBatchAutomation(batch.id, [book.id]);
+        message.success({ content: '已提交重新生成；新种子会重新渲染并上传这本书', key: toastKey });
+      }
+      void Promise.allSettled([refreshBatch(), loadRuntimeStatus({ quiet: true })]);
+    } catch (error) {
+      message.error({ content: error?.message || '重新生成失败', key: toastKey });
+      void Promise.allSettled([loadRuntimeStatus({ quiet: true })]);
+    }
+  }
+  // 前面的同内容书仍在执行：弹窗让用户在「继续执行」与「删除此书」之间二选一。
+  function confirmSkippedBook(book, state) {
+    Modal.confirm({
+      title: `《${book.title || book.id}》与正在生成的书内容相同`,
+      content: state?.detail || '正在生成同一本书，此任务已跳过。',
+      okText: '继续执行',
+      cancelText: '删除此书',
+      maskClosable: false,
+      keyboard: false,
+      closable: false,
+      onOk: () => rerunSkippedBook(book),
+      onCancel: () => deleteBook(book),
+    });
+  }
   async function runAi(scope, textModelId = '') {
     if (!batch?.id || actionBusy) return;
     if (scope?.id) { await runBookStageAction(scope, 'director', 'missing', '', textModelId); return; }
@@ -6486,7 +6523,7 @@ export function BatchFactoryNovelList({ batch, onBack, onBatchChanged, openAutom
                       )}
                     </div>
                   </div>
-                  {productionMode === "text" ? <div className="batch-factory-action-group"><span>文本生成</span><Button size="small" onClick={() => openTextBook(book)}>查看文字页</Button>{state.status === 'failed' && <Button size="small" loading={actionBusy === stageActionKey('retry', book.id)} disabled={Boolean(actionBusy)} onClick={() => retryLastFailedStage(book)}>重试失败步骤</Button>}</div> : <>
+                  {productionMode === "text" ? <div className="batch-factory-action-group"><span>文本生成</span><Button size="small" onClick={() => openTextBook(book)}>查看文字页</Button>{state.status === 'failed' && <Button size="small" loading={actionBusy === stageActionKey('retry', book.id)} disabled={Boolean(actionBusy)} onClick={() => retryLastFailedStage(book)}>重试失败步骤</Button>}{state.status === 'skipped' && <Button size="small" loading={actionBusy === stageActionKey('regen', book.id)} disabled={Boolean(actionBusy)} onClick={() => state.duplicateState === 'in_progress' ? confirmSkippedBook(book, state) : rerunSkippedBook(book)}>{state.duplicateState === 'in_progress' ? '继续生成' : '重新生成'}</Button>}</div> : <>
                   <div className="batch-factory-action-group is-production">
                     <span>
                       {productionMode === "comic" ? "漫画资产" : "资产获取"}

@@ -122,7 +122,20 @@ func (c *BatchAutomationCoordinator) PrioritizeBook(ctx context.Context, owner, 
 	}
 	entry, _ := books[selected.ID].(map[string]any)
 	if entry != nil && entry["status"] != "queued" && entry["status"] != "paused" {
-		return nil, fmt.Errorf("%w: 只能插队等待中的书，正在处理或已结束的书不会重复执行", batchfactoryv11.ErrConflict)
+		// 被查重跳过的书允许「重新生成/继续生成」插队：轮换渲染种子并标记
+		// 绕过查重，让这本书独立渲染出不同的成品字节。其它状态仍不允许。
+		if entry["status"] != "skipped" || automationStringValue(entry["duplicateState"], "") == "" {
+			return nil, fmt.Errorf("%w: 只能插队等待中的书，正在处理或已结束的书不会重复执行", batchfactoryv11.ErrConflict)
+		}
+		if err := rotateAutomationTextSeed(entry, batch.SettingsState.Patch, *selected); err != nil {
+			return nil, err
+		}
+		entry["skipBypass"] = true
+		entry["status"], entry["stage"], entry["error"] = "queued", "queued", ""
+		delete(entry, "duplicateOf")
+		delete(entry, "duplicateState")
+		delete(entry, "retryRequested")
+		delete(entry, "retryAt")
 	}
 	ids := automationPriorityIDs(job)
 	if len(ids) > 0 && ids[0] == selected.ID && entry != nil && automationBoolValue(entry["priorityRequested"]) {

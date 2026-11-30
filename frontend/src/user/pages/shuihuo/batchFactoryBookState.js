@@ -17,7 +17,7 @@ function stageLabel(mode, id, fallback) {
   return automationStageLabels[`${mode}:${id}`] || fallback;
 }
 
-const terminalAutomationBookStates = new Set(['failed', 'blocked', 'stopped', 'completed']);
+const terminalAutomationBookStates = new Set(['failed', 'blocked', 'stopped', 'completed', 'skipped']);
 
 // 超过该时长的失败记录只作为历史记录展示，不再冒充当前自动化状态。
 export const AUTOMATION_BOOK_ERROR_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -35,7 +35,8 @@ export function automationBookForCard(status, batchId, bookId, now = Date.now())
   if (!book) return null;
   const state = String(book.status || '').trim().toLowerCase();
   const stamp = Date.parse(String(book.updatedAt || book.finishedAt || book.startedAt || ''));
-  const stale = terminalAutomationBookStates.has(state) && state !== 'completed'
+  // 被查重跳过的书提示长期有效，不按超时降级为历史记录。
+  const stale = terminalAutomationBookStates.has(state) && !['completed', 'skipped'].includes(state)
     && Number.isFinite(stamp) && (now - stamp) > AUTOMATION_BOOK_ERROR_MAX_AGE_MS;
   return stale ? { ...book, stale: true } : { ...book, stale: false };
 }
@@ -45,7 +46,8 @@ export function automationBookNeedsRetry(status, bookId) {
   if (!wanted) return null;
   const book = (Array.isArray(status?.books) ? status.books : []).find(item => String(item?.bookId || '').trim() === wanted);
   const state = String(book?.status || '').trim().toLowerCase();
-  return book && terminalAutomationBookStates.has(state) && state !== 'completed'
+  // 被查重跳过的书只能通过「重新生成/继续生成」显式重跑，不算失败待重试。
+  return book && terminalAutomationBookStates.has(state) && !['completed', 'skipped'].includes(state)
     ? { stage: String(book.stage || '').trim() }
     : null;
 }
@@ -298,6 +300,20 @@ function textBookState(book, summary, runMode, textAutoUpload, automationBook, m
   }
   const failed = summary?.textPublishSource === 'manual' && upload.status === 'failed' ? upload : timeline.find(step => step.status === 'failed');
   if (failed) return { ...base, ...failed, tone: 'red', failedStep: failed };
+  // 同批次查重跳过：前面的同内容书已完成（可重新生成）或仍在执行（可继续生成）。
+  if (taskState(automationBook) === 'skipped') {
+    const detail = String(automationBook?.message || '').trim() || '同一本书已在前面执行，这本已跳过';
+    return {
+      ...base,
+      status: 'skipped',
+      label: '已跳过',
+      detail,
+      tone: 'default',
+      key: 'skipped',
+      duplicateState: String(automationBook?.duplicateState || '').trim().toLowerCase() || 'completed',
+      duplicateOf: String(automationBook?.duplicateOf || '').trim()
+    };
+  }
   if (taskState(automationBook) === 'failed' && !automationBook.stale) {
     const stage = automationBook.stage;
     const label = textStageCopy[stage]?.failed || `${stageLabel('runtime', stage, '自动化')}失败`;
