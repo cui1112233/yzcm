@@ -482,3 +482,46 @@ func TestRenderUniquenessSeedControlsBytes(t *testing.T) {
 		t.Fatal("no-seed render must stay deterministic")
 	}
 }
+
+func TestApplyUniquenessSeedProducesDistinctMarksForManyTasks(t *testing.T) {
+	seen := make(map[[sha256.Size]byte]string, 1000)
+	for index := 0; index < 1000; index++ {
+		img := image.NewRGBA(image.Rect(0, 0, 32, 32))
+		draw.Draw(img, img.Bounds(), &image.Uniform{C: color.RGBA{R: 120, G: 121, B: 122, A: 255}}, image.Point{}, draw.Src)
+		seed := fmt.Sprintf("task-seed-%04d", index)
+		applyUniquenessSeed(img, seed)
+		digest := sha256.Sum256(img.Pix)
+		if previous, exists := seen[digest]; exists {
+			t.Fatalf("different task seeds produced the same pixel mark: %q and %q", previous, seed)
+		}
+		seen[digest] = seed
+	}
+}
+
+func TestApplyUniquenessSeedIsInvisibleAndDoesNotChangeAlpha(t *testing.T) {
+	before := image.NewRGBA(image.Rect(0, 0, 32, 32))
+	draw.Draw(before, before.Bounds(), &image.Uniform{C: color.RGBA{R: 120, G: 121, B: 122, A: 173}}, image.Point{}, draw.Src)
+	after := image.NewRGBA(before.Bounds())
+	copy(after.Pix, before.Pix)
+
+	applyUniquenessSeed(after, "stable-task-seed")
+
+	changedChannels := 0
+	for offset := 0; offset < len(before.Pix); offset += 4 {
+		for channel := 0; channel < 3; channel++ {
+			delta := int(after.Pix[offset+channel]) - int(before.Pix[offset+channel])
+			if delta < -1 || delta > 1 {
+				t.Fatalf("RGB channel changed by %d at byte %d", delta, offset+channel)
+			}
+			if delta != 0 {
+				changedChannels++
+			}
+		}
+		if after.Pix[offset+3] != before.Pix[offset+3] {
+			t.Fatalf("alpha changed at pixel byte %d: %d -> %d", offset, before.Pix[offset+3], after.Pix[offset+3])
+		}
+	}
+	if changedChannels < 32 {
+		t.Fatalf("expected a multi-pixel mark, only %d RGB channels changed", changedChannels)
+	}
+}

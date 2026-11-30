@@ -605,25 +605,34 @@ func (r Renderer) Render(ctx context.Context, in RenderInput) ([]byte, string, e
 	return out.Bytes(), "image/png", nil
 }
 
-// applyUniquenessSeed flips one bit on a single corner pixel. The change is
-// invisible at any zoom level but alters the encoded bytes, so two versions of
-// the same book render into two distinct images. Same seed plus same inputs
-// stays byte-identical, keeping workflow checkpoint reuse intact.
+// applyUniquenessSeed writes the first 128 seed-digest bits into distinct
+// bottom-right pixels. Each selected RGB channel changes by at most one and
+// alpha is untouched, so the mark is invisible while providing vastly more
+// than the old three possible outputs. Same seed plus same inputs stays
+// byte-identical, keeping workflow checkpoint reuse intact.
 func applyUniquenessSeed(dst *image.RGBA, seed string) {
 	if seed == "" || dst.Rect.Empty() {
 		return
 	}
 	sum := sha256.Sum256([]byte(seed))
-	p := dst.RGBAAt(dst.Rect.Max.X-1, dst.Rect.Max.Y-1)
-	switch sum[0] % 3 {
-	case 0:
-		p.R ^= 1
-	case 1:
-		p.G ^= 1
-	default:
-		p.B ^= 1
+	width, height := dst.Rect.Dx(), dst.Rect.Dy()
+	bits := min(128, width*height)
+	for index := 0; index < bits; index++ {
+		x := dst.Rect.Max.X - 1 - index%width
+		y := dst.Rect.Max.Y - 1 - index/width
+		p := dst.RGBAAt(x, y)
+		bit := (sum[index/8] >> uint(7-index%8)) & 1
+		channel := (int(sum[(index+16)%len(sum)]) + index) % 3
+		switch channel {
+		case 0:
+			p.R = (p.R &^ 1) | bit
+		case 1:
+			p.G = (p.G &^ 1) | bit
+		default:
+			p.B = (p.B &^ 1) | bit
+		}
+		dst.SetRGBA(x, y, p)
 	}
-	dst.SetRGBA(dst.Rect.Max.X-1, dst.Rect.Max.Y-1, p)
 }
 
 func lowContrast(fg, bg color.RGBA) bool {
