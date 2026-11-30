@@ -1152,6 +1152,55 @@ func markAutomationInitialQueue(books map[string]any, queue []batchfactoryv11.Bo
 	return marked
 }
 
+// automationDupOwner 记录同批次查重键的当前占用书。
+type automationDupOwner struct{ bookID string }
+
+// automationBookOrdinal 返回书在批次里的序号（从 1 开始），用于跳过提示。
+func automationBookOrdinal(batch batchfactoryv11.Batch, bookID string) int {
+	for i, b := range batch.Books {
+		if b.ID == bookID {
+			return i + 1
+		}
+	}
+	return 0
+}
+
+// automationTextDuplicateKey 文本模式下判断两本书是否会渲染出相同成品的查重键：
+// 正文一致（正文未抓取时退化为书号一致）且文本设置一致。漫画/视频模式不参与
+// 查重，键为空表示本书不参与查重。
+func automationTextDuplicateKey(batch batchfactoryv11.Batch, book batchfactoryv11.Book) string {
+	if batchfactoryv11.EffectiveProductionMode(batch.SettingsState.Patch, book.SettingsState.Patch) != "text" {
+		return ""
+	}
+	content := strings.TrimSpace(book.TxtText)
+	if content == "" {
+		content = strings.TrimSpace(book.BookID)
+	}
+	if content == "" {
+		return ""
+	}
+	settings, err := json.Marshal(effectiveTextSettings(batch.SettingsState.Patch, book.SettingsState.Patch))
+	if err != nil {
+		return ""
+	}
+	return sensitiveDigest(content + "\x00" + string(settings))
+}
+
+// markAutomationBookSkipped 把后到的同键书写成 skipped 终态。state 区分前面的
+// 书已完成（提示可重新生成）还是仍在执行/排队（提示可继续生成）。
+func markAutomationBookSkipped(entry map[string]any, ownerID string, state, message string, now time.Time) {
+	if entry == nil {
+		return
+	}
+	entry["status"], entry["stage"] = "skipped", "skipped"
+	entry["duplicateOf"], entry["duplicateState"], entry["message"] = ownerID, state, message
+	entry["updatedAt"] = now
+	delete(entry, "error")
+	delete(entry, "retryRequested")
+	delete(entry, "retryAt")
+	appendAutomationBookLog(entry, now, "skipped", message)
+}
+
 // markAutomationBookStarted 在真正拿到并发槽位后把书切回运行态。回补书走
 // prepareAutomationBookRetry，保证从失败阶段续跑而不是从头重做。
 func markAutomationBookStarted(entry map[string]any, now time.Time) bool {
@@ -1888,13 +1937,13 @@ func (c *BatchAutomationCoordinator) ResumeInterruptedJobs(ctx context.Context) 
 }
 
 func automationCounts(total, running, failed, ready int) map[string]any {
-	return map[string]any{"total": total, "ready": ready, "running": running, "queued": 0, "pending": 0, "failed": failed, "blocked": 0}
+	return map[string]any{"total": total, "ready": ready, "running": running, "queued": 0, "pending": 0, "failed": failed, "blocked": 0, "skipped": 0}
 }
 
 // automationCountsFromBooks 按持久化的书籍条目实时统计汇总数字。运行中的
 // 任务不能用启动时的快照，否则一本失败后仍会显示 failed:0。
 func automationCountsFromBooks(books map[string]any) map[string]any {
-	counts := map[string]any{"total": len(books), "ready": 0, "running": 0, "queued": 0, "pending": 0, "failed": 0, "blocked": 0}
+	counts := map[string]any{"total": len(books), "ready": 0, "running": 0, "queued": 0, "pending": 0, "failed": 0, "blocked": 0, "skipped": 0}
 	for _, raw := range books {
 		entry, _ := raw.(map[string]any)
 		if entry == nil {
@@ -1913,6 +1962,8 @@ func automationCountsFromBooks(books map[string]any) map[string]any {
 			counts["blocked"] = counts["blocked"].(int) + 1
 		case "failed", "stopped":
 			counts["failed"] = counts["failed"].(int) + 1
+		case "skipped":
+			counts["skipped"] = counts["skipped"].(int) + 1
 		}
 	}
 	return counts
@@ -3738,6 +3789,9 @@ func (c *BatchAutomationCoordinator) run(ctx context.Context, epoch int64, owner
 	var queueMu sync.Mutex
 	queueCond := sync.NewCond(&queueMu)
 	inflight := 0
+	// 同批次文本查重登记表：键 → 先派发的占用书。派发循环单线程执行，
+	// 该表无需额外加锁。
+	textDupOwners := map[string]automationDupOwner{}
 	enqueueBatchRetry := func(book batchfactoryv11.Book) {
 		queueMu.Lock()
 		queue = append(queue, book)
@@ -3834,6 +3888,50 @@ func (c *BatchAutomationCoordinator) run(ctx context.Context, epoch int64, owner
 			}
 		}
 		jobMu.Unlock()
+		// 同批次文本查重：按派发顺序，先派发的同键书已完成→本书跳过（可重新
+		// 生成）；仍在执行/排队→本书跳过（可继续生成）；先派发的书已失败/停止
+		// →本书作为新的占用者正常执行。skipBypass（用户点了继续生成/重新生成）
+		// 的书绕过查重并清除标记。
+		if dupKey := automationTextDuplicateKey(batch, book); dupKey != "" {
+			jobMu.Lock()
+			bypass := automationBoolValue(entry["skipBypass"])
+			if bypass {
+				delete(entry, "skipBypass")
+			}
+			jobMu.Unlock()
+			owner, exists := textDupOwners[dupKey]
+			if bypass || (exists && owner.bookID == book.ID) {
+				// 绕过查重或本书自身重试：正常执行。
+			} else if exists {
+				jobMu.Lock()
+				ownerEntry, _ := books[owner.bookID].(map[string]any)
+				ownerStatus := automationStringValue(ownerEntry["status"], "")
+				jobMu.Unlock()
+				switch ownerStatus {
+				case "completed":
+					markAutomationBookSkipped(entry, owner.bookID, "completed", "上一本任务已执行，这本已跳过", c.now())
+				case "running", "queued", "scheduled":
+					message := "正在生成同一本书，此任务已跳过"
+					if ordinal := automationBookOrdinal(batch, owner.bookID); ordinal > 0 {
+						message = fmt.Sprintf("序号%d正在生成同一本书，此任务已跳过", ordinal)
+					}
+					markAutomationBookSkipped(entry, owner.bookID, "in_progress", message, c.now())
+				default:
+					textDupOwners[dupKey] = automationDupOwner{bookID: book.ID}
+				}
+				if automationStringValue(entry["status"], "") == "skipped" {
+					persist()
+					workers.Done()
+					<-semaphore
+					queueMu.Lock()
+					inflight--
+					queueMu.Unlock()
+					continue
+				}
+			} else {
+				textDupOwners[dupKey] = automationDupOwner{bookID: book.ID}
+			}
+		}
 		if !frozenComicUpload(jobRunMode, entry) && markAutomationBookStarted(entry, c.now()) {
 			persist()
 		}
@@ -5228,15 +5326,17 @@ func automationEntryTerminal(entry map[string]any) bool {
 		return true
 	}
 	switch automationStringValue(entry["status"], "") {
-	case "completed", "failed", "blocked", "stopped", "paused", "scheduled", "pending_confirmation":
+	case "completed", "failed", "blocked", "stopped", "paused", "scheduled", "pending_confirmation", "skipped":
 		return true
 	}
 	return false
 }
 
-// automationBookRetryable 判断重试是否应该重新调度这本书。已完成（含已发布）
-// 与正在执行的书必须排除，否则重试会把它们再跑一遍；其余未成功状态
+// automationBookRetryable 判断重试是否应该重新调度这本书。已完成（含已发布）、
+// 正在执行与被查重跳过的书必须排除，否则重试会把它们再跑一遍；其余未成功状态
 // （failed/blocked/stopped/paused/queued/等待中/从未执行）都属于可重试范围。
+// 被跳过的书只能通过「重新生成/继续生成」按钮显式重跑，避免整批重试把查重
+// 跳过的省量结果全部作废。
 //
 // currentSourceBookID 可选：传入批次记录里的当前 source_book_id。只有「获取原文」
 // 阶段失败时才用它判断书号是否已被用户改过——书号填错导致的失败是确定性的，
@@ -5250,7 +5350,7 @@ func automationBookRetryable(entry map[string]any, currentSourceBookID ...string
 	}
 	status := automationStringValue(entry["status"], "")
 	switch status {
-	case "completed", "running":
+	case "completed", "running", "skipped":
 		return false
 	}
 	if automationStringValue(entry["stage"], "") == "fetch_original" && status == "failed" {
@@ -5982,6 +6082,26 @@ func (c *BatchAutomationCoordinator) retry(ctx context.Context, owner, batchID s
 			}
 		}
 	}
+	// 显式点名重跑被查重跳过的书（重新生成/继续生成按钮）：轮换渲染种子并
+	// 标记绕过查重。新种子让这本书即使与其它已完成/执行中的书内容相同，也
+	// 能独立渲染出不同的成品字节；批量「重试全部」不包含 skipped 书。
+	if prefetchedBatchOK && len(set) > 0 {
+		for _, book := range prefetchedBatch.Books {
+			if !set[book.ID] || selected[book.ID] {
+				continue
+			}
+			entry, _ := books[book.ID].(map[string]any)
+			if entry == nil || automationStringValue(entry["status"], "") != "skipped" {
+				continue
+			}
+			if err := rotateAutomationTextSeed(entry, prefetchedBatch.SettingsState.Patch, book); err != nil {
+				c.mu.Unlock()
+				return nil, err
+			}
+			entry["skipBypass"] = true
+			selected[book.ID] = true
+		}
+	}
 	prepared := map[string]map[string]any{}
 	for bookID, override := range overrides {
 		entry, _ := books[bookID].(map[string]any)
@@ -6162,6 +6282,17 @@ func resetRetryableAutomationBooks(books map[string]any, only map[string]bool, n
 			// 人工重试同样重置“批次末尾回补”的预算与等待标记。
 			delete(entry, "batchRetryCount")
 			delete(entry, "batchRetryPending")
+		} else if status == "skipped" {
+			// 被查重跳过的书通过「重新生成/继续生成」显式重跑：从第一遍完整
+			// 流水线开始（resumeStage 留空即首次执行），种子已在重试入口轮换。
+			entry["status"], entry["stage"], entry["message"], entry["error"], entry["updatedAt"] = "running", "text_process", "重新生成此书", "", now
+			entry["resumeStage"] = ""
+			entry["retryRequested"] = true
+			delete(entry, "duplicateOf")
+			delete(entry, "duplicateState")
+			delete(entry, "needsManual")
+			delete(entry, "retryAt")
+			delete(entry, "retryReason")
 		}
 	}
 }

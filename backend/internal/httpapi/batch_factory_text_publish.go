@@ -359,6 +359,12 @@ func (t textCollectionPublisher) reuseIdenticalPublished(ctx context.Context, r 
 		if err != nil || !sameTextCollectionContent(current, candidate) {
 			continue
 		}
+		// 渲染种子不同的两本书成品字节不同，不能收养兄弟书的回执，否则这本
+		// 书自己的新字节会上传失败或被错误地指向别人的轮播图集。种子直接取自
+		// 两份合集各自的快照，不依赖额外的文档读取。
+		if pageStyleSeedFromSnapshot(current.ConfigSnapshot) != pageStyleSeedFromSnapshot(candidate.ConfigSnapshot) {
+			continue
+		}
 		receipt, found, err := records.Load(ctx, textPublishRequest(scope, collectionID))
 		if err != nil {
 			return cp.Record{}, false, err
@@ -376,6 +382,16 @@ func (t textCollectionPublisher) reuseIdenticalPublished(ctx context.Context, r 
 		return adopted, err == nil, err
 	}
 	return cp.Record{}, false, nil
+}
+
+// pageStyleSeedFromSnapshot 从快照里读取渲染种子。读不到时返回空串，两边都为
+// 空则保持旧的收养行为不变。
+func pageStyleSeedFromSnapshot(snapshot json.RawMessage) string {
+	style, err := txt.PageStyleFromSnapshot(snapshot)
+	if err != nil {
+		return ""
+	}
+	return style.UniquenessSeed
 }
 
 func sameTextCollectionContent(left, right txt.Collection) bool {

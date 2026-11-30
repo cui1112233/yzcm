@@ -3,6 +3,7 @@ package batchfactorytext
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"image"
@@ -102,6 +103,10 @@ type RenderInput struct {
 	AutoContrast bool
 	// Preview samples the actual cropped background behind the glyphs.
 	WarnLowContrast func()
+	// UniquenessSeed stamps an imperceptible one-pixel mark derived from the
+	// seed, so repeated generation of the same book produces distinct bytes and
+	// never collides with an already-uploaded image ID.
+	UniquenessSeed string
 }
 type MeasureResult struct {
 	Fits                  bool
@@ -589,6 +594,7 @@ func (r Renderer) Render(ctx context.Context, in RenderInput) ([]byte, string, e
 	if _, err := layoutText(ctx, text, c, size, face, paint); err != nil {
 		return nil, "", err
 	}
+	applyUniquenessSeed(dst, in.UniquenessSeed)
 	var out bytes.Buffer
 	if err = png.Encode(&out, dst); err != nil {
 		return nil, "", err
@@ -597,6 +603,27 @@ func (r Renderer) Render(ctx context.Context, in RenderInput) ([]byte, string, e
 		return nil, "", err
 	}
 	return out.Bytes(), "image/png", nil
+}
+
+// applyUniquenessSeed flips one bit on a single corner pixel. The change is
+// invisible at any zoom level but alters the encoded bytes, so two versions of
+// the same book render into two distinct images. Same seed plus same inputs
+// stays byte-identical, keeping workflow checkpoint reuse intact.
+func applyUniquenessSeed(dst *image.RGBA, seed string) {
+	if seed == "" || dst.Rect.Empty() {
+		return
+	}
+	sum := sha256.Sum256([]byte(seed))
+	p := dst.RGBAAt(dst.Rect.Max.X-1, dst.Rect.Max.Y-1)
+	switch sum[0] % 3 {
+	case 0:
+		p.R ^= 1
+	case 1:
+		p.G ^= 1
+	default:
+		p.B ^= 1
+	}
+	dst.SetRGBA(dst.Rect.Max.X-1, dst.Rect.Max.Y-1, p)
 }
 
 func lowContrast(fg, bg color.RGBA) bool {

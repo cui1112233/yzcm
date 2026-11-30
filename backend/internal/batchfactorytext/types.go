@@ -172,6 +172,9 @@ type PageStyle struct {
 	Background            Background   `json:"background"`
 	HighlightReuseEnabled bool         `json:"highlightReuseEnabled"`
 	HighlightRevision     string       `json:"highlightRevision,omitempty"`
+	// UniquenessSeed 参与渲染指纹：换种子会让旧成品判定失效并整本重渲染，
+	// 让同一本书的多个版本/多个用户互不撞车。空值保持旧数据行为不变。
+	UniquenessSeed string `json:"renderUniquenessSeed,omitempty"`
 }
 
 func PageStyleFromSnapshot(snapshot json.RawMessage) (PageStyle, error) {

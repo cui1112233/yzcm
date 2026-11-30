@@ -184,6 +184,14 @@ func bookTextSnapshot(x textRequest) (textSnapshot, error) {
 			s.Background.Kind = bg.Type
 		}
 	}
+	// 冻结设置里的渲染种子进入 PageStyle 快照：参与渲染指纹与样式比对，
+	// 换种子即可让整本书重渲染出不同的成品字节。
+	if v := x.settings["renderUniquenessSeed"]; len(v) > 0 {
+		var seed string
+		if err := json.Unmarshal(v, &seed); err == nil && seed != "" {
+			s.UniquenessSeed = seed
+		}
+	}
 	coverLayout := txt.DefaultCoverLayout(s.Layout.AspectRatio)
 	coverRaw := map[string]json.RawMessage{}
 	coverEncoded, err := json.Marshal(coverLayout)

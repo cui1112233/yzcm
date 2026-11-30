@@ -148,7 +148,13 @@ func TestSignedTextRetryTwoBooksCreatesOnlyConfirmedRepublish(t *testing.T) {
 		if err := current.Save(ctx, textPublishRequest(scope, id), record); err != nil {
 			t.Fatal(err)
 		}
-		entries[book.ID] = map[string]any{"bookId": book.ID, "stage": "text_publish", "status": "failed", "error": "上传失败", "frozenTextSettings": string(frozen)}
+		entry := map[string]any{"bookId": book.ID, "stage": "text_publish", "status": "failed", "error": "上传失败", "frozenTextSettings": string(frozen)}
+		if i == 1 {
+			// 两本书内容一致，会触发同批次文本查重；第二本书模拟用户点了
+			// 「继续生成」绕过查重，继续验证回执收养机制本身。
+			entry["skipBypass"] = true
+		}
+		entries[book.ID] = entry
 		overrides[book.ID] = map[string]any{"collectionId": id, "force": i == 0}
 		if i == 0 {
 			overrides[book.ID]["requestKey"] = "confirmed-once"

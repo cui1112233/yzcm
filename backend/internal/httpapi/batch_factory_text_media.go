@@ -133,7 +133,7 @@ func (a textAPI) renderInput(x textRequest, d txt.Document, p txt.Page, cover bo
 			return txt.RenderInput{}, txt.Renderer{}, err
 		}
 	}
-	in := txt.RenderInput{Owner: x.scope.Owner, BookID: x.scope.BookID, VersionID: d.ActiveVersionID, Text: content, Layout: style.Layout, Background: style.Background, BackgroundImage: bg, HighlightReuseEnabled: style.HighlightReuseEnabled && !cover}
+	in := txt.RenderInput{Owner: x.scope.Owner, BookID: x.scope.BookID, VersionID: d.ActiveVersionID, Text: content, Layout: style.Layout, Background: style.Background, BackgroundImage: bg, HighlightReuseEnabled: style.HighlightReuseEnabled && !cover, UniquenessSeed: style.UniquenessSeed}
 	if cover {
 		in.Layout.HighlightRules = "off"
 		in.VerticalCenterRatio = 0.38

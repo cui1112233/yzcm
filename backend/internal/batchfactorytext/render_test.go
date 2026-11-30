@@ -440,3 +440,45 @@ func TestRenderAutoContrastKeepsWhitePaperTextVisible(t *testing.T) {
 		t.Fatalf("white paper stayed blank: dark pixels=%d", dark)
 	}
 }
+
+func TestRenderUniquenessSeedControlsBytes(t *testing.T) {
+	layout := DefaultRenderLayout()
+	base := RenderInput{Text: "同一段正文。", Layout: layout}
+	seededInput := func(seed string) RenderInput {
+		in := base
+		in.UniquenessSeed = seed
+		return in
+	}
+	plain, _, err := (Renderer{}).Render(context.Background(), base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seeded, _, err := (Renderer{}).Render(context.Background(), seededInput("seed-a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Equal(plain, seeded) {
+		t.Fatal("seeded render must differ from unseeded render")
+	}
+	again, _, err := (Renderer{}).Render(context.Background(), seededInput("seed-a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(seeded, again) {
+		t.Fatal("same seed must render byte-identical output")
+	}
+	other, _, err := (Renderer{}).Render(context.Background(), seededInput("seed-b"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Equal(seeded, other) {
+		t.Fatal("different seeds must render different bytes")
+	}
+	plainAgain, _, err := (Renderer{}).Render(context.Background(), base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(plain, plainAgain) {
+		t.Fatal("no-seed render must stay deterministic")
+	}
+}

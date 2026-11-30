@@ -3759,3 +3759,81 @@ func TestCloneAutomationEntryDeepCopiesNestedMaps(t *testing.T) {
 		t.Fatalf("nested string map must be copied, got %v", got)
 	}
 }
+
+func TestAutomationTextDuplicateKey(t *testing.T) {
+	textMode := batchfactoryv11.SettingsPatch{"productionMode": mustJSON("text")}
+	settings := batchfactoryv11.SettingsPatch{"productionMode": mustJSON("text"), "textFontSize": mustJSON(44)}
+	comicMode := batchfactoryv11.SettingsPatch{"productionMode": mustJSON("comic")}
+	sameA := batchfactoryv11.Book{ID: "a", BookID: "794582", TxtText: "相同正文", SettingsState: batchfactoryv11.SettingsState{Patch: settings}}
+	sameB := batchfactoryv11.Book{ID: "b", BookID: "794582", TxtText: "相同正文", SettingsState: batchfactoryv11.SettingsState{Patch: settings}}
+	batch := batchfactoryv11.Batch{SettingsState: batchfactoryv11.SettingsState{Patch: textMode}}
+	if automationTextDuplicateKey(batch, sameA) == "" || automationTextDuplicateKey(batch, sameA) != automationTextDuplicateKey(batch, sameB) {
+		t.Fatalf("identical text books must share a duplicate key")
+	}
+	differentSettings := sameB
+	differentSettings.SettingsState.Patch = batchfactoryv11.SettingsPatch{"productionMode": mustJSON("text"), "textFontSize": mustJSON(64)}
+	if automationTextDuplicateKey(batch, sameA) == automationTextDuplicateKey(batch, differentSettings) {
+		t.Fatalf("different text settings must produce different keys")
+	}
+	emptyContent := batchfactoryv11.Book{ID: "c", SettingsState: batchfactoryv11.SettingsState{Patch: settings}}
+	if automationTextDuplicateKey(batch, emptyContent) != "" {
+		t.Fatalf("books without content and book id must not participate")
+	}
+	if automationTextDuplicateKey(batchfactoryv11.Batch{SettingsState: batchfactoryv11.SettingsState{Patch: comicMode}}, sameA) != "" {
+		t.Fatalf("comic mode must not participate in text duplicate detection")
+	}
+}
+
+func TestAutomationBookSkippedLifecycle(t *testing.T) {
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	entry := map[string]any{"bookId": "b2", "status": "queued", "stage": "queued"}
+	markAutomationBookSkipped(entry, "b1", "in_progress", "序号1正在生成同一本书，此任务已跳过", now)
+	if entry["status"] != "skipped" || entry["stage"] != "skipped" || entry["duplicateOf"] != "b1" || entry["duplicateState"] != "in_progress" {
+		t.Fatalf("skip fields missing: %v", entry)
+	}
+	if !automationEntryTerminal(entry) {
+		t.Fatalf("skipped entries must be terminal")
+	}
+	if automationBookRetryable(entry) {
+		t.Fatalf("skipped entries must not be batch-retryable")
+	}
+	entry["skipBypass"] = true
+	resetRetryableAutomationBooks(map[string]any{"b2": entry}, nil, now)
+	if entry["status"] != "running" || entry["stage"] != "text_process" || entry["resumeStage"] != "" {
+		t.Fatalf("skipped book must restart the full pipeline: %v", entry)
+	}
+	if _, kept := entry["skipBypass"]; !kept {
+		t.Fatalf("skipBypass must survive the reset for the next run dispatch")
+	}
+	if _, stale := entry["duplicateState"]; stale {
+		t.Fatalf("duplicate markers must be cleared on explicit regen")
+	}
+}
+
+func TestNormalizeTextPublishCollisionSelfHeal(t *testing.T) {
+	entry := map[string]any{
+		"bookId": "b", "status": "failed", "stage": "text_publish",
+		"error": "IMAGE_ALREADY_IN_CAROUSEL",
+		"frozenTextSettings": string(mustJSON(batchfactoryv11.SettingsPatch{
+			"productionMode": mustJSON("text"),
+			"renderUniquenessSeed": mustJSON("old-seed"),
+		})),
+	}
+	state := automationStateFile{Jobs: map[string]map[string]any{"job": {"books": map[string]any{"b": entry}}}}
+	if !normalizeAlreadyUploadedAutomationState(&state) {
+		t.Fatalf("collision failure must trigger the self-heal")
+	}
+	if entry["status"] != "failed" || !automationBoolValue(entry["retryRequested"]) || !automationBoolValue(entry["textSeedHealed"]) {
+		t.Fatalf("healed entry must request an automatic retry once: %v", entry)
+	}
+	var frozen batchfactoryv11.SettingsPatch
+	if err := json.Unmarshal([]byte(entry["frozenTextSettings"].(string)), &frozen); err != nil {
+		t.Fatal(err)
+	}
+	if string(frozen["renderUniquenessSeed"]) == `"old-seed"` {
+		t.Fatalf("the render seed must be rotated during self-heal")
+	}
+	if normalizeAlreadyUploadedAutomationState(&state) {
+		t.Fatalf("the self-heal must run only once per book")
+	}
+}

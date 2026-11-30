@@ -476,6 +476,28 @@ func normalizeAlreadyUploadedAutomationStateInto(state *automationStateFile, cha
 			if entry == nil {
 				continue
 			}
+			// 文本撞车自愈：文本合集上传因图片已被其它轮播占用而失败时，
+			// 自动轮换一次渲染种子并安排重试。新种子让整本书重渲染出不同的
+			// 成品字节，N8 会分配新的图片 ID，上传即可成功。每本书只自愈
+			// 一次，再次失败转为人工处理。
+			if automationStringValue(entry["status"], "") == "failed" &&
+				automationStringValue(entry["stage"], "") == "text_publish" &&
+				!automationBoolValue(entry["textSeedHealed"]) &&
+				(n8ImagesAlreadyUploadedError(automationStringValue(entry["error"], "")) ||
+					n8ImagesAlreadyUploadedError(automationStringValue(entry["publishError"], ""))) {
+				if raw, _ := entry["frozenTextSettings"].(string); raw != "" {
+					if err := automationRotateFrozenSeedJSON(entry); err == nil {
+						entry["textSeedHealed"] = true
+						entry["error"] = "检测到图片撞车，已自动更换渲染标识并安排重新上传"
+						entry["message"] = entry["error"]
+						entry["retryRequested"] = true
+						entry["retryAt"] = time.Now().Add(5 * time.Second)
+						delete(entry, "needsManual")
+						changed, jobChanged, jobTouched = true, true, true
+						continue
+					}
+				}
+			}
 			if automationStringValue(entry["status"], "") == "completed" &&
 				automationStringValue(entry["stage"], "") == "uploaded" &&
 				n8ImagesAlreadyUploadedError(automationStringValue(entry["publishError"], "")) &&

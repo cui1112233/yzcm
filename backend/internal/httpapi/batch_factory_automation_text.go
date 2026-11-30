@@ -3,6 +3,8 @@ package httpapi
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -218,11 +220,58 @@ func freezeAutomationTextSettings(entry map[string]any, batch batchfactoryv11.Se
 	}
 	settings := effectiveTextSettings(batch, book.SettingsState.Patch)
 	settings["productionMode"] = json.RawMessage(`"text"`)
+	seed, err := automationNewSeed()
+	if err != nil {
+		return err
+	}
+	settings["renderUniquenessSeed"] = json.RawMessage(`"` + seed + `"`)
 	raw, err := json.Marshal(settings)
 	if err != nil {
 		return err
 	}
 	entry["frozenTextSettings"] = string(raw)
+	return nil
+}
+
+// automationNewSeed 生成每次冻结文本设置时的唯一渲染种子。同一本书的多个
+// 版本、多个用户的同书任务都持有不同种子，渲染出的成品字节互不相同，
+// N8 端不会再把不同任务的同书图片判成同一张已占用图。
+func automationNewSeed() (string, error) {
+	buf := make([]byte, 16)
+	if _, err := rand.Read(buf); err != nil {
+		return "", fmt.Errorf("生成渲染种子失败：%w", err)
+	}
+	return hex.EncodeToString(buf), nil
+}
+
+// rotateAutomationTextSeed 给已冻结的文本设置换一颗新种子。用于「重新生成/
+// 继续生成」跳过书与撞车自愈：新种子让渲染指纹变化，旧成品会被整本重渲染。
+// 没有冻结设置时按首次冻结逻辑补一份（自带新种子）。
+func rotateAutomationTextSeed(entry map[string]any, batch batchfactoryv11.SettingsPatch, book batchfactoryv11.Book) error {
+	if raw, _ := entry["frozenTextSettings"].(string); raw == "" {
+		return freezeAutomationTextSettings(entry, batch, book)
+	}
+	return automationRotateFrozenSeedJSON(entry)
+}
+
+// automationRotateFrozenSeedJSON 只轮换已存在的冻结设置里的种子，不依赖批次与
+// 书记录，状态修复路径（撞车自愈）可以直接调用。
+func automationRotateFrozenSeedJSON(entry map[string]any) error {
+	var frozen batchfactoryv11.SettingsPatch
+	data, _ := entry["frozenTextSettings"].(string)
+	if err := json.Unmarshal([]byte(data), &frozen); err != nil || frozen == nil {
+		return fmt.Errorf("任务保存的文本设置无效")
+	}
+	seed, err := automationNewSeed()
+	if err != nil {
+		return err
+	}
+	frozen["renderUniquenessSeed"] = json.RawMessage(`"` + seed + `"`)
+	updated, err := json.Marshal(frozen)
+	if err != nil {
+		return err
+	}
+	entry["frozenTextSettings"] = string(updated)
 	return nil
 }
 
