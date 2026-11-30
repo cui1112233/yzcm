@@ -75,6 +75,7 @@ type AuthOptions struct {
 	MFAFile            string
 	PasskeyFile        string
 	RateLimiter        *authRateLimiter
+	YZCMProvisioner    accountcenter.YZCMProvisioning
 }
 
 func authAccountPayload(account auth.Account, profiles *MemberProfileStore) map[string]any {
@@ -218,6 +219,15 @@ func RegisterAuthRoutes(root *http.ServeMux, options AuthOptions) {
 		limiter.reset(authRateScopeLogin, ipKey)
 		limiter.reset(authRateScopeLogin, userKey)
 		payload := accountPayload(r.Context(), account)
+		if options.YZCMProvisioner != nil && options.AccountCenterStore != nil {
+			if identity, resolveErr := options.AccountCenterStore.ResolveIdentity(r.Context(), account.Username); resolveErr == nil && (identity.Role == accountcenter.RoleManager || identity.Role == accountcenter.RoleFounder) {
+				if provisionErr := options.YZCMProvisioner.ProvisionPendingLogin(r.Context(), identity, input.Password); provisionErr != nil {
+					payload["yzcmProvisioning"] = "failed"
+				} else {
+					payload["yzcmProvisioning"] = "active"
+				}
+			}
+		}
 		payload["token"] = token
 		writeJSON(w, http.StatusOK, payload)
 	})

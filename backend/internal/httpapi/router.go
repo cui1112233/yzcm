@@ -80,6 +80,7 @@ type RouterOptions struct {
 	AccountCenterStore              accountcenter.Store
 	YZCMModelCatalog                yzcmmodels.Reader
 	YZCMAdmin                       yzcmadmin.Client
+	YZCMProvisioner                 accountcenter.YZCMProvisioning
 	SessionResolver                 func(context.Context, string) (BridgeIdentity, error)
 	Slice                           int
 	RegisterV11                     func(*http.ServeMux)
@@ -163,6 +164,16 @@ func managedTextProviderResolver(resolver func(context.Context, string, string) 
 }
 
 func NewRouter(options RouterOptions) http.Handler {
+	if options.YZCMAdmin == nil {
+		options.YZCMAdmin = yzcmadmin.NewClient(yzcmadmin.Config{
+			BaseURL: os.Getenv("YZCM_ADMIN_BASE_URL"), Username: os.Getenv("YZCM_ADMIN_USERNAME"), Password: os.Getenv("YZCM_ADMIN_PASSWORD"),
+		})
+	}
+	if options.YZCMProvisioner == nil {
+		if bindings, ok := options.AccountCenterStore.(accountcenter.YZCMBindingStore); ok {
+			options.YZCMProvisioner = &accountcenter.YZCMProvisioner{Bindings: bindings, Remote: options.YZCMAdmin}
+		}
+	}
 	resolveRuntimeModelOwner := func(owner string) string {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
@@ -565,7 +576,7 @@ func NewRouter(options RouterOptions) http.Handler {
 		rateLimitNow = time.Now
 	}
 	authLimiter := newAuthRateLimiter(options.AuthRateLimits, rateLimitNow)
-	RegisterAuthRoutes(root, AuthOptions{Store: options.AuthStore, AccountCenterStore: options.AccountCenterStore, Profiles: options.MemberProfileStore, Now: options.Now, SessionResolver: options.SessionResolver, MFAFile: mfaFile, PasskeyFile: passkeyFile, RateLimiter: authLimiter})
+	RegisterAuthRoutes(root, AuthOptions{Store: options.AuthStore, AccountCenterStore: options.AccountCenterStore, Profiles: options.MemberProfileStore, Now: options.Now, SessionResolver: options.SessionResolver, MFAFile: mfaFile, PasskeyFile: passkeyFile, RateLimiter: authLimiter, YZCMProvisioner: options.YZCMProvisioner})
 	if options.PresetCatalog != nil {
 		registerPresetRoutes(root, auth, options.PresetCatalog, options.LocalArtifacts)
 	}
@@ -575,7 +586,7 @@ func NewRouter(options RouterOptions) http.Handler {
 	RegisterScriptHistoryRoutes(root, auth, options.ScriptHistoryStore)
 	RegisterMemberProfileRoutes(root, auth, options.MemberProfileStore, options.AuthStore, options.MemberAvatarDir)
 	RegisterMFARoutes(root, auth, options.MemberProfileStore, options.AuthStore)
-	registerAccountCenterAdmin(root, auth)
+	registerAccountCenterAdmin(root, auth, options.YZCMProvisioner)
 	registerAccountCenterEnergy(root, auth, options.Now)
 	registerYZCMModelCatalog(root, auth, options.YZCMModelCatalog)
 	RegisterAccountAdminReadCompat(root, auth)

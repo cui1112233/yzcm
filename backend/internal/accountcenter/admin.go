@@ -34,6 +34,7 @@ type AdminChange struct {
 	Action, TeamID, TeamName, Actor, Username, DisplayName, Role, PasswordHash, PasswordAlgorithm string
 	InviteDigest, GrantID                                                                         string
 	StartDisabled                                                                                 bool
+	SkipYZCMBinding                                                                               bool
 }
 
 type DeleteCheck struct {
@@ -223,7 +224,10 @@ func (t adminTx) Change(ctx context.Context, c AdminChange) error {
 		if err := insertTeamMembership(ctx, t.tx, c.TeamID, c.Username); err != nil {
 			return err
 		}
-		return t.ensurePendingYZCMBinding(ctx, c.Username, c.TeamID)
+		if !c.SkipYZCMBinding {
+			return t.ensurePendingYZCMBinding(ctx, c.Username, c.TeamID)
+		}
+		return nil
 	case "create_account", "accept_invite":
 		if err := t.createAccount(ctx, c); err != nil {
 			return err
@@ -240,7 +244,7 @@ func (t adminTx) Change(ctx context.Context, c AdminChange) error {
 		if err = recordError(err); err != nil {
 			return err
 		}
-		if c.Role == RoleManager {
+		if c.Role == RoleManager && !c.SkipYZCMBinding {
 			return t.ensurePendingYZCMBinding(ctx, c.Username, c.TeamID)
 		}
 		return nil

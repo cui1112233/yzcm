@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -20,7 +21,8 @@ var accountCenterUsername = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{1,31}
 var errLegacyGovernanceUnavailable = errors.New("legacy governance unavailable")
 
 type accountCenterAdmin struct {
-	auth BridgeAuth
+	auth        BridgeAuth
+	provisioner ac.YZCMProvisioning
 }
 
 type accountAdminRow struct {
@@ -56,14 +58,15 @@ type accountAdminDirectory struct {
 }
 
 type accountAdminInput struct {
-	Name            string `json:"name"`
-	ManagerUsername string `json:"managerUsername"`
-	BoundTo         string `json:"boundTo"`
-	Username        string `json:"username"`
-	DisplayName     string `json:"displayName"`
-	Password        string `json:"password"`
-	Role            string `json:"role"`
-	Active          *bool  `json:"active"`
+	Name              string `json:"name"`
+	ManagerUsername   string `json:"managerUsername"`
+	BoundTo           string `json:"boundTo"`
+	Username          string `json:"username"`
+	DisplayName       string `json:"displayName"`
+	Password          string `json:"password"`
+	Role              string `json:"role"`
+	Active            *bool  `json:"active"`
+	CreateYZCMAccount *bool  `json:"createYZCMAccount"`
 }
 
 type adminSnapshot struct {
@@ -71,8 +74,11 @@ type adminSnapshot struct {
 	actor ac.Identity
 }
 
-func registerAccountCenterAdmin(root *http.ServeMux, auth BridgeAuth) {
+func registerAccountCenterAdmin(root *http.ServeMux, auth BridgeAuth, provisioners ...ac.YZCMProvisioning) {
 	admin := accountCenterAdmin{auth: auth}
+	if len(provisioners) > 0 {
+		admin.provisioner = provisioners[0]
+	}
 	register := func(method, path string, handler http.HandlerFunc) {
 		root.Handle(method+" "+accountCenterAdminPath+path, auth.AccountCenterMiddleware(handler))
 	}
@@ -439,6 +445,7 @@ func newAccountAdminChange(input accountAdminInput) (ac.AdminChange, error) {
 }
 
 func (s accountCenterAdmin) createTeam(w http.ResponseWriter, r *http.Request) {
+	var provision *struct{ username, teamID, password string }
 	s.withDirectory(w, r, true, func(tx ac.AdminTx, d adminSnapshot) (any, error) {
 		if !d.canCreateTeam() {
 			return nil, ac.ErrForbidden
@@ -469,11 +476,21 @@ func (s accountCenterAdmin) createTeam(w http.ResponseWriter, r *http.Request) {
 			return nil, err
 		}
 		change.Action, change.TeamID, change.TeamName = "create_team", id, input.Name
-		return s.apply(r, tx, d, change)
+		createRemote := input.CreateYZCMAccount == nil || *input.CreateYZCMAccount
+		change.SkipYZCMBinding = !createRemote
+		result, err := s.apply(r, tx, d, change)
+		if err == nil && createRemote && input.Password != "" {
+			provision = &struct{ username, teamID, password string }{change.Username, change.TeamID, input.Password}
+		}
+		return result, err
 	})
+	if provision != nil && s.provisioner != nil {
+		_ = s.provisioner.ProvisionNewManager(context.WithoutCancel(r.Context()), provision.username, provision.teamID, provision.password)
+	}
 }
 
 func (s accountCenterAdmin) createAccount(w http.ResponseWriter, r *http.Request) {
+	var provision *struct{ username, teamID, password string }
 	s.withDirectory(w, r, true, func(tx ac.AdminTx, d adminSnapshot) (any, error) {
 		team := d.team(r.PathValue("teamId"))
 		if team.ID == "" || team.ArchivedAt != nil || !d.manages(team) {
@@ -492,8 +509,17 @@ func (s accountCenterAdmin) createAccount(w http.ResponseWriter, r *http.Request
 			return nil, err
 		}
 		change.Action, change.TeamID = "create_account", team.ID
-		return s.apply(r, tx, d, change)
+		createRemote := input.Role == ac.RoleManager && (input.CreateYZCMAccount == nil || *input.CreateYZCMAccount)
+		change.SkipYZCMBinding = input.Role == ac.RoleManager && !createRemote
+		result, err := s.apply(r, tx, d, change)
+		if err == nil && createRemote {
+			provision = &struct{ username, teamID, password string }{change.Username, change.TeamID, input.Password}
+		}
+		return result, err
 	})
+	if provision != nil && s.provisioner != nil {
+		_ = s.provisioner.ProvisionNewManager(context.WithoutCancel(r.Context()), provision.username, provision.teamID, provision.password)
+	}
 }
 
 func (s accountCenterAdmin) teamChange(action string) http.HandlerFunc {

@@ -19,6 +19,11 @@ type YZCMProvisioner struct {
 	Now      func() time.Time
 }
 
+type YZCMProvisioning interface {
+	ProvisionNewManager(context.Context, string, string, string) error
+	ProvisionPendingLogin(context.Context, Identity, string) error
+}
+
 func (p YZCMProvisioner) now() time.Time {
 	if p.Now != nil {
 		return p.Now().UTC()
