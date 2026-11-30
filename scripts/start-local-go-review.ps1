@@ -1,4 +1,4 @@
-param(
+﻿param(
   [string]$EnvFile = '',
   [string]$ListenAddr = ':4001',
   [Alias('UseYcmMysql')]
@@ -75,12 +75,12 @@ $relayBearerToken = Read-ReviewValue 'QIANTIE_DOUBAO_RELAY_BEARER_TOKEN'
 if (-not [string]::IsNullOrWhiteSpace($relayBaseURL) -and -not [string]::IsNullOrWhiteSpace($relayBearerToken)) {
   $env:QIANTIE_DOUBAO_RELAY_BASE_URL = $relayBaseURL
   $env:QIANTIE_DOUBAO_RELAY_BEARER_TOKEN = $relayBearerToken
-  Remove-Item Env:QIANTIE_DOUBAO_RELAY_FIXED_ACCOUNT -ErrorAction SilentlyContinue
+  [Environment]::SetEnvironmentVariable('QIANTIE_DOUBAO_RELAY_FIXED_ACCOUNT', $null, 'Process')
   Write-Output "Doubao relay image path enabled at $relayBaseURL."
 } else {
-  Remove-Item Env:QIANTIE_DOUBAO_RELAY_BASE_URL -ErrorAction SilentlyContinue
-  Remove-Item Env:QIANTIE_DOUBAO_RELAY_BEARER_TOKEN -ErrorAction SilentlyContinue
-  Remove-Item Env:QIANTIE_DOUBAO_RELAY_FIXED_ACCOUNT -ErrorAction SilentlyContinue
+  [Environment]::SetEnvironmentVariable('QIANTIE_DOUBAO_RELAY_BASE_URL', $null, 'Process')
+  [Environment]::SetEnvironmentVariable('QIANTIE_DOUBAO_RELAY_BEARER_TOKEN', $null, 'Process')
+  [Environment]::SetEnvironmentVariable('QIANTIE_DOUBAO_RELAY_FIXED_ACCOUNT', $null, 'Process')
   Write-Output 'Doubao relay image path is not configured.'
 }
 $n8ComicOpenAPIKey = Read-ReviewValue 'QIANTIE_V88_N8_COMIC_OPEN_API_KEY'
@@ -92,7 +92,7 @@ if ([string]::IsNullOrWhiteSpace($n8ComicOpenAPIKey)) {
   $n8ComicOpenAPIKey = $env:QIANTIE_N8_COMIC_OPEN_API_KEY
 }
 if ([string]::IsNullOrWhiteSpace($n8ComicOpenAPIKey)) {
-  Remove-Item Env:QIANTIE_N8_COMIC_OPEN_API_KEY -ErrorAction SilentlyContinue
+  [Environment]::SetEnvironmentVariable('QIANTIE_N8_COMIC_OPEN_API_KEY', $null, 'Process')
   Write-Output 'N8 comic publishing is not configured.'
 } else {
   $env:QIANTIE_N8_COMIC_OPEN_API_KEY = $n8ComicOpenAPIKey
@@ -104,7 +104,7 @@ if ([string]::IsNullOrWhiteSpace($volcanoMediaKitAPIKey)) {
   $volcanoMediaKitAPIKey = $env:QIANTIE_VOLCANO_MEDIAKIT_API_KEY
 }
 if ([string]::IsNullOrWhiteSpace($volcanoMediaKitAPIKey)) {
-  Remove-Item Env:QIANTIE_VOLCANO_MEDIAKIT_API_KEY -ErrorAction SilentlyContinue
+  [Environment]::SetEnvironmentVariable('QIANTIE_VOLCANO_MEDIAKIT_API_KEY', $null, 'Process')
   Write-Output 'Volcano AI MediaKit upscale is not configured.'
 } else {
   $env:QIANTIE_VOLCANO_MEDIAKIT_API_KEY = $volcanoMediaKitAPIKey
@@ -125,8 +125,8 @@ if ($EnableLocalMerge) {
 } elseif ($EnableBatchProduction) {
   $env:QIANTIE_BATCH_FACTORY_V11_SLICE = '4'
   $env:QIANTIE_BATCH_FACTORY_V11_PRODUCTION_ENABLED = '1'
-  Remove-Item Env:QIANTIE_BATCH_FACTORY_V11_MERGE_ENABLED -ErrorAction SilentlyContinue
-  Remove-Item Env:QIANTIE_BATCH_FACTORY_V11_LOCAL_MERGE_ENABLED -ErrorAction SilentlyContinue
+  [Environment]::SetEnvironmentVariable('QIANTIE_BATCH_FACTORY_V11_MERGE_ENABLED', $null, 'Process')
+  [Environment]::SetEnvironmentVariable('QIANTIE_BATCH_FACTORY_V11_LOCAL_MERGE_ENABLED', $null, 'Process')
   Write-Output 'Batch Factory video production is explicitly enabled.'
 } else {
   # 与线上运行时对齐：默认 Slice 5（能力 13 项，仅 publish.yadi 关闭）。
@@ -165,7 +165,7 @@ if ($selectedTTSProxy) {
   $env:QIANTIE_TTS_PROXY = $selectedTTSProxy
   Write-Output "Using TTS proxy $env:QIANTIE_TTS_PROXY"
 } else {
-  Remove-Item Env:QIANTIE_TTS_PROXY -ErrorAction SilentlyContinue
+  [Environment]::SetEnvironmentVariable('QIANTIE_TTS_PROXY', $null, 'Process')
   Write-Output 'Using direct connection for TTS'
 }
 if ($env:QIANTIE_VIDEO_CONNECTOR_PROXY) {

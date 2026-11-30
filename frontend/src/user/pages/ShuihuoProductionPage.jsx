@@ -323,10 +323,10 @@ export function ShuihuoProductionPage({ openBatchOnLoad = false, theme = 'dark' 
         const incoming = novelFetchIntakeBooks(intake);
         if (!currentBatchId) {
           const created = await createBatchFromIntake(intakeId, {
-            title: incoming.length === 1 ? `小说获取·${incoming[0]?.title || '新批量'}` : `小说获取·${incoming.length || 0}本`
+            title: incoming.length === 1 ? `批量测书·${incoming[0]?.title || '新批量'}` : `批量测书·${incoming.length || 0}本`
           });
           await openImportedBatch(created?.batch || created);
-          message.success('小说获取内容已登记到新批量');
+          message.success('批量测书内容已登记到新批量');
           return;
         }
         const current = await getBatch(currentBatchId);
@@ -338,13 +338,13 @@ export function ShuihuoProductionPage({ openBatchOnLoad = false, theme = 'dark' 
         const append = async () => {
           const updated = await appendNovelFetchIntake(batch.id, intakeId);
           await openImportedBatch(updated?.batch || updated);
-          message.success(duplicates.length ? `小说获取内容已登记；同书城同 Book ID 的 ${duplicates.length} 本内容已跳过` : '小说获取内容已登记到当前批量');
+          message.success(duplicates.length ? `批量测书内容已登记；同书城同 Book ID 的 ${duplicates.length} 本内容已跳过` : '批量测书内容已登记到当前批量');
         };
         await append();
       } catch (error) {
         if (!cancelled) {
           novelFetchHandoffRef.current = '';
-          message.error(error?.message || '小说获取交接失败');
+          message.error(error?.message || '批量测书交接失败');
         }
       }
     };

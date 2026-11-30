@@ -312,3 +312,46 @@ body .comic-style-parity-modal.ant-modal .ant-modal-content{background:#1e2532!i
 .comic-advanced-body{padding:10px 2px 2px}
 .comic-advanced-body .comic-creative-fields{gap:12px}
 @media(max-width:640px){.comic-create-luoshui .comic-create-row{grid-template-columns:1fr}}
+
+/* G36 模型配置弹窗按原版 1920x1050 像素测量对齐：贴顶 0、圆角 20、列板 #F9FAFB/#E5E7EB、
+   标题-列距 24+22、选择器 32px 白底灰边、分段/比例/胶囊用原版中性色。 */
+.comic-model-config-modal{top:0;padding-bottom:0}
+html[data-scheme] .ant-modal.comic-model-config-modal .ant-modal-content{background:#fff!important;border-radius:20px;display:flex;flex-direction:column;max-height:100dvh;overflow:hidden;backdrop-filter:none;-webkit-backdrop-filter:none}
+.comic-model-config-modal .ant-modal-header{margin-bottom:24px}
+.comic-model-config-modal .ant-modal-body{flex:1;min-height:0;max-height:none;overflow-y:auto;padding-top:22px}
+.comic-model-config-modal .ant-modal-footer{flex-shrink:0}
+.comic-model-config-modal .ant-modal-title{color:#121826}
+.comic-config-column{background:#f9fafb;border:1px solid #e5e7eb;border-radius:12px}
+.comic-config-column header h3{color:#121826}
+.comic-config-column header p{color:#9ca3af}
+.comic-config-control-group>span{color:#4c5562}
+.comic-config-control-group>small,.comic-config-column label>small,.comic-config-column>p{color:#9ca3af}
+.comic-config-ratios{background:#f3f4f6;border-radius:12px}
+.comic-config-ratios button{color:#4c5562;border-color:transparent}
+.comic-config-ratios button:hover{background:transparent}
+.comic-config-ratios button.is-active{background:#fff;border-color:#eceef0;color:#121826;box-shadow:0 1px 2px #1018280f}
+.comic-config-segments{background:#eceef2;border-radius:10px}
+.comic-config-segments button{color:#6b7280;border:1px solid transparent;border-radius:8px;padding:3px 14px;font-weight:400}
+.comic-config-segments button.is-active{background:#fff;border-color:#e2e4e9;color:#121826;font-weight:600;box-shadow:none}
+.comic-config-channel-chips{gap:5px}
+.comic-config-channel-chips button{border:1px solid #e5e7eb;background:transparent;color:#6b7280;font-size:12px;line-height:1.5;padding:3px 10px}
+.comic-config-channel-chips button.is-active{color:#3b82f6;background:#3b82f626;border-color:transparent}
+.comic-config-column .ant-select .ant-select-selector{background:#fff!important;border:1px solid #d1d5db!important;border-radius:10px!important;box-shadow:none!important}
+.comic-config-column .ant-select-single .ant-select-selector{height:32px}
+.comic-config-column .ant-select-single .ant-select-selector .ant-select-selection-item,.comic-config-column .ant-select-single .ant-select-selector .ant-select-selection-placeholder{line-height:30px}
+.comic-config-column textarea.ant-input{background:#fff;border:1px solid #d1d5db;border-radius:10px;color:#121826}
+.comic-config-column textarea.ant-input::placeholder{color:#9ca3af}
+/* G36 分镜编辑器抽屉：对齐原版中性色（白底、灰描边、深色标题）。 */
+.comic-stage-tool-drawer .ant-drawer-content{background:#fff!important;backdrop-filter:none;-webkit-backdrop-filter:none}
+.comic-stage-tool-drawer .ant-drawer-header{border-bottom-color:#e5e7eb}
+.comic-stage-tool-drawer .ant-drawer-title{color:#121826}
+.comic-stage-tool-drawer .shot-editor-card,.comic-stage-tool-drawer .storyboard-card{background:#fff;border:1px solid #e5e7eb}
+.comic-stage-tool-drawer .shot-editor-card b,.comic-stage-tool-drawer .storyboard-card b{color:#121826}
+.comic-stage-tool-drawer .shot-editor-card>span,.comic-stage-tool-drawer .storyboard-card>span{color:#4c5562}
+.comic-stage-tool-drawer .ant-select .ant-select-selector{background:#fff!important;border:1px solid #d1d5db!important;border-radius:10px!important;box-shadow:none!important}
+.comic-stage-tool-drawer .ant-input:not([disabled]),.comic-stage-tool-drawer textarea.ant-input:not([disabled]){background:#fff;border-color:#d1d5db}
+/* 短视口（高度≤800px）仍保持既有契约：弹窗顶部 24px、正文内滚、页脚可见。 */
+@media(max-height:800px){
+  .comic-model-config-modal{top:24px;padding-bottom:24px}
+  html[data-scheme] .ant-modal.comic-model-config-modal .ant-modal-content{max-height:calc(100dvh - 48px)}
+}

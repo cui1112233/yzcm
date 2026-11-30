@@ -1,6 +1,6 @@
 # doubao-relay
 
-![version](https://img.shields.io/badge/version-1.3.0-blue) ![license](https://img.shields.io/badge/license-MIT-green)
+![version](https://img.shields.io/badge/version-1.2.1-blue) ![license](https://img.shields.io/badge/license-MIT-green)
 
 <img src="assets/logo.png" width="96" align="right" alt="logo">
 

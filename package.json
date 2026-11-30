@@ -6,5 +6,25 @@
     "frontend:dev": "npm --prefix frontend run dev",
     "frontend:build": "npm --prefix frontend run build",
     "frontend:preview": "npm --prefix frontend run preview"
-  }
+  },
+  "version": "1.0.0",
+  "description": "一战晟铭 V88 是一个由 Go 后端和 React 前端组成的内容生产平台，包含小说获取、小说面板、剧本生成、批量工厂、水货生产、配音、视频生成和管理后台等功能。",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "devDependencies": {},
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cui1112233/yizhanchengming-xin.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/cui1112233/yizhanchengming-xin/issues"
+  },
+  "homepage": "https://github.com/cui1112233/yizhanchengming-xin#readme"
 }

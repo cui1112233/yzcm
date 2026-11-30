@@ -84,7 +84,10 @@ test('选择我的画风弹窗按洛水截图逐项复刻', () => {
     cursor = at;
   }
   assert.match(modal, /type="primary" onClick=\{confirmStyle\}>确认选择<\/Button>/);
-  assert.match(fields, /<path d="M133 38a15 15/);
+  assert.match(modal, /<ImageIcon size=\{14\} \/>画风来自你的私人画风库/);
+  assert.match(fields, /width=\{780\}/);
+  assert.match(fields, /<path d="M52 74h116v45/);
+  assert.match(fields, /<circle cx="140" cy="28" r="2.6"/);
   assert.doesNotMatch(modal, /<Empty description=\{query/);
 });
 
@@ -95,8 +98,8 @@ test('画风弹窗入口在配置读取中/失败时仍可打开，仅创建中�
 
 test('画风弹窗深蓝配色与洛水截图一致', () => {
   const css = readFileSync(new URL('./comic-screenplay.css', import.meta.url), 'utf8');
-  assert.match(css, /\.comic-style-parity-modal \.ant-modal-content\{background:#1f2430;border:1px solid #3a4253/);
-  assert.match(css, /\.comic-style-parity-modal \.comic-style-add-btn\{height:32px/);
-  assert.match(css, /\.comic-style-parity-modal \.comic-style-empty-art\{width:220px;height:150px/);
-  assert.match(css, /\.comic-style-parity-modal \.ant-btn-primary\{background:#323b4b/);
+  assert.match(css, /\.comic-style-parity-modal\.ant-modal \.ant-modal-content\{background:#1e2532!important;border:1px solid #394255!important/);
+  assert.match(css, /\.comic-style-parity-modal\.ant-modal \.comic-style-add-btn\{height:32px!important/);
+  assert.match(css, /\.comic-style-parity-modal\.ant-modal \.comic-style-empty-art\{width:188px!important;height:122px!important/);
+  assert.match(css, /\.comic-style-parity-modal\.ant-modal \.comic-style-confirm\{background:#3a465e!important/);
 });

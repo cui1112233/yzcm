@@ -29,3 +29,8 @@ export function sensitiveReviewPresentation(metadata = {}, productionMode = 'vid
       : '自动化会继续执行，不需要人工确认。',
   };
 }
+
+export function automationCountsDescription(counts = {}) {
+	const number = key => Number(counts?.[key]) || 0;
+	return `就绪 ${number('ready')} / ${number('total')}；执行中 ${number('running')}；排队 ${number('queued')}；失败 ${number('failed')}；阻塞 ${number('blocked')}`;
+}

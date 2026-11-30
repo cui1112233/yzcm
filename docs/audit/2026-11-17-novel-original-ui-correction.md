@@ -4,6 +4,8 @@
 
 第二次补证：U6中的`Tln/qln`已从同哈希原包完整静态解码，精确UTF16/UTF8范围、公式、六正则和八维定义见`docs/reverse-engineering/2026-11-17-luoshui-novel-style-statistics.md`。下文U6“尚未定位helper”的表述为审计当时状态，现已被该证据更新；当前Go旧统计仍不等价，尚未据此实施替换。原生后写/AI味/长度归一化算法仍未知。
 
+第三次补证：U2–U5原桥接名现已静态闭合，分别为`novels_init_imitation`、`novels_run_imitation_short`、`novels_init_spinoff`、`novels_import_chapters`，实际参数与UTF16/UTF8范围见`docs/reverse-engineering/2026-11-17-luoshui-novel-bridge-contracts.md`。后写校验的15规则及主函数/辅助合计28个原生主体已恢复为独立实现合同，见`docs/reverse-engineering/2026-11-17-luoshui-postwrite-validation.md`；外部开关/调用时机/失败处理、AI味与长度归一化仍未知。下文对应“未知”均保留为历史审计状态，不继续作为当前缺证结论。
+
 日期：2026-11-17。结论：**当前通用聊天工作台不等于洛水当前版；仅保留六个名称和三栏宽度，不能宣称一比一。当前 UI 按用户反馈判定不通过，整体验收 HOLD。** 直接差异见下表的入口、表单、DTO和结果文件合同；本次不提出替代布局，也不修改产品代码。
 
 ## 证据边界与引用方法

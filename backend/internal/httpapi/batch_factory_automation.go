@@ -440,15 +440,16 @@ func (c *BatchAutomationCoordinator) StartScheduledDispatcher() {
 	c.StartComicPageLeaseSweeper()
 }
 
-// comicPageLeaseReclaimAfter 是页级 generating 租约的回收阈值。
-// 单页 detached 生成上限 15 分钟，这里留 5 分钟余量；刚更新过的页不会命中。
-const comicPageLeaseReclaimAfter = 20 * time.Minute
+// comicPageLeaseReclaimAfter 是页级 generating 租约的回收阈值。图片请求最多
+// 允许 60 秒等待响应头、120 秒等待正文进展，整本槽位 3 分钟无进展也会取消；
+// 再留 3 分钟给状态写回，超过 6 分钟仍未更新即可安全回收。
+const comicPageLeaseReclaimAfter = comicPageGenerationStaleAfter
 
 // comicPageGenerationSweepInterval 是回收任务的扫描周期。
 const comicPageGenerationSweepInterval = 5 * time.Minute
 
 // StartComicPageLeaseSweeper 启动“卡死页”回收：启动时先扫一次，之后每 5 分钟
-// 扫一次，把停在 generating 且超过 20 分钟没更新的页转成 generation_failed。
+// 扫一次，把停在 generating 且超过安全窗口没更新的页转成 generation_failed。
 // 进程崩溃或请求被丢弃时不会再有人触碰这些页，必须由后台主动回收。
 func (c *BatchAutomationCoordinator) StartComicPageLeaseSweeper() {
 	if c == nil {
@@ -1132,6 +1133,23 @@ func markAutomationBookQueued(entry map[string]any, now time.Time) bool {
 		return true
 	}
 	return false
+}
+
+// markAutomationInitialQueue 在任何 worker 等待信号量之前，把本轮尚未拿到槽位的
+// 书统一写成 queued。调度循环会在第三本处阻塞等待前两本释放槽位，如果逐本才
+// 改状态，后面的书会长时间沿用 running，页面看起来就像几十本同时执行。
+func markAutomationInitialQueue(books map[string]any, queue []batchfactoryv11.Book, runMode string, now time.Time) int {
+	marked := 0
+	for _, book := range queue {
+		entry, _ := books[book.ID].(map[string]any)
+		if frozenComicUpload(runMode, entry) {
+			continue
+		}
+		if markAutomationBookQueued(entry, now) {
+			marked++
+		}
+	}
+	return marked
 }
 
 // markAutomationBookStarted 在真正拿到并发槽位后把书切回运行态。回补书走
@@ -3710,6 +3728,13 @@ func (c *BatchAutomationCoordinator) run(ctx context.Context, epoch int64, owner
 	// queue 是本次要调度的书。失败的书一旦登记为待回补，就立刻重新入队；
 	// 只要有一个并发槽位空出就立即回补，不再等整批其它书全部跑完。
 	queue := append([]batchfactoryv11.Book(nil), batch.Books...)
+	if marked := markAutomationInitialQueue(books, queue, jobRunMode, c.now()); marked > 0 {
+		job["counts"] = automationCountsFromBooks(books)
+		job["updatedAt"] = c.now()
+		if err := c.setJob(owner, batchID, jobID, job); err != nil {
+			log.Printf("mark automation initial queue job=%s: %v", jobID, err)
+		}
+	}
 	var queueMu sync.Mutex
 	queueCond := sync.NewCond(&queueMu)
 	inflight := 0

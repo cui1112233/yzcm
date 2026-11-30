@@ -14,15 +14,15 @@ function readableKind(kind) {
   if (kind === 'client.api-response') return '操作请求失败';
   if (kind === 'client.window-error') return '页面运行异常';
   if (kind === 'client.unhandledrejection') return '操作未完成';
-  if (kind === 'batch-rewrite.submit') return '小说获取：网站提交问题';
-  if (kind === 'batch-rewrite.sensitive') return '小说获取：敏感词处理问题';
-  if (kind === 'batch-rewrite.ai') return '小说获取：AI 文案处理问题';
-  if (kind === 'batch-rewrite.processing') return '小说获取：原文处理问题';
+  if (kind === 'batch-rewrite.submit') return '批量测书：网站提交问题';
+  if (kind === 'batch-rewrite.sensitive') return '批量测书：敏感词处理问题';
+  if (kind === 'batch-rewrite.ai') return '批量测书：AI 文案处理问题';
+  if (kind === 'batch-rewrite.processing') return '批量测书：原文处理问题';
   if (kind.startsWith('batch-factory.')) return `批量工厂：${kind.slice('batch-factory.'.length)}`;
-  if (kind.startsWith('client.batch-rewrite.submit')) return '小说获取：网站提交问题';
-  if (kind.startsWith('client.batch-rewrite.processing')) return '小说获取：批量处理问题';
-  if (kind.startsWith('client.batch-rewrite.rules')) return '小说获取：处理规则问题';
-  if (kind.startsWith('client.batch-rewrite.api')) return '小说获取：接口问题';
+  if (kind.startsWith('client.batch-rewrite.submit')) return '批量测书：网站提交问题';
+  if (kind.startsWith('client.batch-rewrite.processing')) return '批量测书：批量处理问题';
+  if (kind.startsWith('client.batch-rewrite.rules')) return '批量测书：处理规则问题';
+  if (kind.startsWith('client.batch-rewrite.api')) return '批量测书：接口问题';
   return '系统记录';
 }
 

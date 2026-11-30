@@ -78,7 +78,7 @@ func (c *shuihuoAdaptiveImageConcurrency) report(host string, configured int, ou
 	state := c.state(host, configured)
 	configured = shuihuoClampHostConcurrency(configured)
 	switch outcome {
-	case "reset", "unexpected_eof", "body_stalled", "tls_timeout":
+	case "reset", "unexpected_eof", "body_stalled", "tls_timeout", "header_timeout":
 		state.successes = 0
 		state.failures++
 		if state.failures >= 2 {

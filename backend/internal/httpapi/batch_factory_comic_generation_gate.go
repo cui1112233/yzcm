@@ -12,7 +12,7 @@ import (
 // A provider call is allowed to run for up to 15 minutes; the lease is
 // deliberately longer than that generation context so a still-running worker
 // is never mistaken for an orphan and taken over by a second request.
-const comicPageGenerationStaleAfter = 25 * time.Minute
+const comicPageGenerationStaleAfter = 6 * time.Minute
 
 // comicPageGenerationGate prevents duplicate requests for the same page from
 // queueing multiple expensive provider jobs at the same time.

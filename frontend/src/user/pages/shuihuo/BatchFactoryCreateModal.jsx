@@ -748,7 +748,7 @@ export function BatchFactoryCreateModal({ open, onCancel, onCreated, onBatchUpda
       showIcon
       message="在线书城目录暂不可用，已启用内置书城列表"
       description={<Space direction="vertical" size={6}>
-        <span>正文仍通过真实小说获取接口抓取，不会伪造内容。在线目录错误：{platformError}</span>
+        <span>正文仍通过真实批量测书接口抓取，不会伪造内容。在线目录错误：{platformError}</span>
         <Button size="small" onClick={loadPlatforms} loading={platformState === 'loading'}>重试在线书城目录</Button>
       </Space>}
     /> : null}

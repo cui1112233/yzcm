@@ -8,9 +8,67 @@ import (
 	"io"
 	"net"
 	"reflect"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
+
+func TestRedisClientReusesConnectionForSequentialCommands(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+
+	var accepted atomic.Int32
+	var connectionsMu sync.Mutex
+	var connections []net.Conn
+	defer func() {
+		connectionsMu.Lock()
+		defer connectionsMu.Unlock()
+		for _, conn := range connections {
+			_ = conn.Close()
+		}
+	}()
+	go func() {
+		for {
+			conn, acceptErr := listener.Accept()
+			if acceptErr != nil {
+				return
+			}
+			accepted.Add(1)
+			connectionsMu.Lock()
+			connections = append(connections, conn)
+			connectionsMu.Unlock()
+			go func(conn net.Conn) {
+				reader := bufio.NewReader(conn)
+				for {
+					if _, readErr := readRESP(reader); readErr != nil {
+						return
+					}
+					if _, writeErr := io.WriteString(conn, "+PONG\r\n"); writeErr != nil {
+						return
+					}
+				}
+			}(conn)
+		}
+	}()
+
+	store, err := NewRedisStore("redis://"+listener.Addr().String(), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for index := 0; index < 2; index++ {
+		value, commandErr := store.Do(context.Background(), "PING")
+		if commandErr != nil || value != "PONG" {
+			t.Fatalf("PING %d = %v, %v", index+1, value, commandErr)
+		}
+	}
+	if got := accepted.Load(); got != 1 {
+		t.Fatalf("accepted connections=%d, want one reused connection", got)
+	}
+}
 
 func TestEncodeRESPCommand(t *testing.T) {
 	got := string(encodeRESPCommand("SET", "job:key", "value"))

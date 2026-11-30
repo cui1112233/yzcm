@@ -27,7 +27,7 @@ var _ Store = (*RedisStore)(nil)
 var _ Queue = (*RedisStore)(nil)
 
 func NewRedisStore(rawURL, prefix string) (*RedisStore, error) {
-	client := &redisClient{rawURL: strings.TrimSpace(rawURL)}
+	client := newRedisClient(rawURL)
 	if err := client.validate(); err != nil {
 		return nil, err
 	}
@@ -142,7 +142,24 @@ func (s *RedisStore) Dequeue(ctx context.Context, timeout time.Duration) (string
 	return id, nil
 }
 
-type redisClient struct{ rawURL string }
+const redisIdlePoolSize = 16
+
+type redisConnection struct {
+	net.Conn
+	reader *bufio.Reader
+}
+
+type redisClient struct {
+	rawURL string
+	idle   chan *redisConnection
+}
+
+func newRedisClient(rawURL string) *redisClient {
+	return &redisClient{
+		rawURL: strings.TrimSpace(rawURL),
+		idle:   make(chan *redisConnection, redisIdlePoolSize),
+	}
+}
 
 type redisEndpoint struct {
 	scheme   string
@@ -187,44 +204,26 @@ func (c *redisClient) do(ctx context.Context, args ...string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	dialer := &net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}
-	var conn net.Conn
-	if endpoint.scheme == "rediss" {
-		conn, err = tls.DialWithDialer(dialer, "tcp", endpoint.address, &tls.Config{MinVersion: tls.VersionTLS12, ServerName: strings.Split(endpoint.address, ":")[0]})
-	} else {
-		conn, err = dialer.DialContext(ctx, "tcp", endpoint.address)
+	if ctx == nil {
+		ctx = context.Background()
 	}
-	if err != nil {
+	if ctx.Err() != nil {
 		return nil, fmt.Errorf("redis connection failed")
 	}
-	defer conn.Close()
+	connection, err := c.acquire(ctx, endpoint)
+	if err != nil {
+		return nil, err
+	}
+	reusable := false
+	defer func() { c.release(connection, reusable) }()
+	conn := connection.Conn
+	reader := connection.reader
+
 	deadline := time.Now().Add(10 * time.Second)
 	if value, ok := ctx.Deadline(); ok && value.Before(deadline) {
 		deadline = value
 	}
 	_ = conn.SetDeadline(deadline)
-	reader := bufio.NewReader(conn)
-	if endpoint.password != "" {
-		auth := []string{"AUTH"}
-		if endpoint.username != "" {
-			auth = append(auth, endpoint.username)
-		}
-		auth = append(auth, endpoint.password)
-		if err := writeRESP(conn, auth...); err != nil {
-			return nil, fmt.Errorf("redis authentication failed")
-		}
-		if _, err := readRESP(reader); err != nil {
-			return nil, fmt.Errorf("redis authentication failed")
-		}
-	}
-	if endpoint.db != 0 {
-		if err := writeRESP(conn, "SELECT", strconv.Itoa(endpoint.db)); err != nil {
-			return nil, fmt.Errorf("redis database selection failed")
-		}
-		if _, err := readRESP(reader); err != nil {
-			return nil, fmt.Errorf("redis database selection failed")
-		}
-	}
 	if err := writeRESP(conn, args...); err != nil {
 		return nil, fmt.Errorf("redis request failed")
 	}
@@ -239,11 +238,81 @@ func (c *redisClient) do(ctx context.Context, args ...string) (any, error) {
 			_ = conn.SetReadDeadline(readDeadline)
 		}
 	}
-	value, err := readRESP(reader)
-	if err != nil {
-		return nil, err
+	value, readErr := readRESP(reader)
+	if readErr != nil {
+		if errors.Is(readErr, errRedisNil) {
+			reusable = true
+		}
+		return nil, readErr
 	}
+	reusable = true
 	return value, nil
+}
+
+func (c *redisClient) acquire(ctx context.Context, endpoint redisEndpoint) (*redisConnection, error) {
+	if c.idle != nil {
+		select {
+		case connection := <-c.idle:
+			if connection != nil {
+				return connection, nil
+			}
+		default:
+		}
+	}
+	dialer := &net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}
+	var conn net.Conn
+	var err error
+	if endpoint.scheme == "rediss" {
+		conn, err = tls.DialWithDialer(dialer, "tcp", endpoint.address, &tls.Config{MinVersion: tls.VersionTLS12, ServerName: strings.Split(endpoint.address, ":")[0]})
+	} else {
+		conn, err = dialer.DialContext(ctx, "tcp", endpoint.address)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("redis connection failed")
+	}
+	reader := bufio.NewReader(conn)
+	if endpoint.password != "" {
+		auth := []string{"AUTH"}
+		if endpoint.username != "" {
+			auth = append(auth, endpoint.username)
+		}
+		auth = append(auth, endpoint.password)
+		if err := writeRESP(conn, auth...); err != nil {
+			_ = conn.Close()
+			return nil, fmt.Errorf("redis authentication failed")
+		}
+		if _, err := readRESP(reader); err != nil {
+			_ = conn.Close()
+			return nil, fmt.Errorf("redis authentication failed")
+		}
+	}
+	if endpoint.db != 0 {
+		if err := writeRESP(conn, "SELECT", strconv.Itoa(endpoint.db)); err != nil {
+			_ = conn.Close()
+			return nil, fmt.Errorf("redis database selection failed")
+		}
+		if _, err := readRESP(reader); err != nil {
+			_ = conn.Close()
+			return nil, fmt.Errorf("redis database selection failed")
+		}
+	}
+	return &redisConnection{Conn: conn, reader: reader}, nil
+}
+
+func (c *redisClient) release(connection *redisConnection, reusable bool) {
+	if connection == nil {
+		return
+	}
+	if !reusable || c.idle == nil {
+		_ = connection.Close()
+		return
+	}
+	_ = connection.SetDeadline(time.Time{})
+	select {
+	case c.idle <- connection:
+	default:
+		_ = connection.Close()
+	}
 }
 
 func encodeRESPCommand(args ...string) []byte {

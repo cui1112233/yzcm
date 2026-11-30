@@ -4606,6 +4606,8 @@ func shuihuoImageAttemptKindOfError(err error, status int) string {
 		switch {
 		case strings.Contains(message, "client.timeout"):
 			return "client_timeout"
+		case strings.Contains(message, "timeout awaiting response headers"):
+			return "header_timeout"
 		case strings.Contains(message, "context canceled"):
 			return "ctx_canceled"
 		case strings.Contains(message, "context deadline exceeded"):

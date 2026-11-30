@@ -165,3 +165,12 @@
 .comic-sb-check-failures{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
 .comic-sb-check-failures li{font-size:12px;color:#d46b08;padding:4px 8px;border-radius:6px;background:rgba(212,107,8,.08)}
 .comic-sb-check-hint{margin:10px 0 0;font-size:12px;line-height:1.7;color:var(--text-secondary)}
+
+/* G36 选词弹窗按原版 860px 像素测量对齐：行卡浅灰描边、不可执行项灰底弱化、
+搜索框默认 32px 高（由 JSX 去 size=small）、弹窗底色纯白。 */
+html[data-scheme] .ant-modal.comic-e1-prompt-modal .ant-modal-content{background:#fff!important;backdrop-filter:none;-webkit-backdrop-filter:none}
+.comic-e1-prompt-item{border-color:#ecedf0}
+.comic-e1-prompt-item.is-unsupported{background:#f9fafb}
+.comic-e1-prompt-item.is-unsupported .comic-e1-prompt-choose{color:#a8aeb8}
+.comic-e1-prompt-item.is-unsupported .comic-e1-prompt-choose small{color:#b6bcc6}
+.comic-e1-prompt-item.is-unsupported .comic-e1-prompt-star{color:#c3c9d2}

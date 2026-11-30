@@ -185,6 +185,7 @@ import { prioritizeBatchBook } from '../../../shared/api/batchFactoryPriority.js
 import { batchFactoryPriorityAction } from './batchFactoryPriority.js';
 import { batchFactoryBookStageBadge, manualRetryBooks } from './batchFactoryBookStageBadge.js';
 import { batchFactoryAutomationMenu } from './batchFactoryAutomationMenu.js';
+import { automationCountsDescription } from './batchFactoryBookPresentation.js';
 import { batchFactoryUploadIntent } from './batchFactoryUploadIntent.js';
 import { agentCanvasURL, bindBatchFactoryBookAndNavigate } from '../agent-canvas-batch-factory.js';
 import { DEFAULT_AUDIO_CATEGORIES, chooseN8Audio, producerAccountOptions, readComicPublishDirectoryCache, writeComicPublishDirectoryCache } from './batchFactoryComicPublishAccounts.js';
@@ -862,7 +863,7 @@ function AuthenticatedComicPageReference({ referenceURL }) {
 function useAuthenticatedBookAssetThumbs(batchId, book) {
   const [thumbs, setThumbs] = useState({});
   const records = (book?.assetRecords || []).filter(asset => asset?.id);
-  const recordKey = records.map(asset => `${asset.id}:${asset.revision || 0}`).join('|');
+  const recordKey = batchFactoryAssetRecordsRefreshKey(book);
   useEffect(() => {
     let active = true;
     if (!batchId || !book?.id || !records.length) {
@@ -3427,7 +3428,7 @@ function BatchLogs({ stageSummaries, automationStatus, productionStatus, mergeSt
     <span>{syncing ? '后台同步中，已加载内容保持可见' : '已显示当前快照，可手动刷新'}</span>
   </div>
     {error ? <Alert type="warning" showIcon message="更早的日志加载失败或超时，已保留当前内容" description={error} action={onRetry ? <Button size="small" onClick={onRetry}>重试</Button> : null} /> : <Alert type="info" showIcon message={productionMode === 'text' ? '文本自动生产与上传状态' : productionMode === 'comic' ? '实时读取漫画自动生产与发布状态' : '实时读取 V12 自动生产、视频与合并状态'} description={modeDescription} />}
-    {automationStatus?.state && automationStatus.state !== 'idle' ? <Alert type={['paused', 'needs_attention', 'unavailable'].includes(automationStatus.state) ? 'warning' : automationStatus.state === 'completed' ? 'success' : 'info'} showIcon message={automationStatus.state === 'unavailable' ? '自动生产状态暂不可读' : automationStatus.state === 'paused' ? '自动生产 · 已暂停' : `自动生产 · ${automationStatusLabel(automationStatus.state)}`} description={automationStatus.state === 'unavailable' ? '不影响当前书的手动提取、配音、VIDEO 或上传操作。' : automationStatus.state === 'paused' ? `${automationStatus.lastError || '失败项最终自动补跑后仍未成功，已暂停等待处理。'}；并发 ${Number(automationStatus.concurrency || 2)} 本；就绪 ${Number(automationCounts.ready || 0)} / ${Number(automationCounts.total || automationBooks.length)}；失败 ${Number(automationCounts.failed || 0)}；阻塞 ${Number(automationCounts.blocked || 0)}` : `并发 ${Number(automationStatus.concurrency || 2)} 本；就绪 ${Number(automationCounts.ready || 0)} / ${Number(automationCounts.total || automationBooks.length)}；执行中 ${Number(automationCounts.running || 0)}；失败 ${Number(automationCounts.failed || 0)}；阻塞 ${Number(automationCounts.blocked || 0)}`} /> : null}
+    {automationStatus?.state && automationStatus.state !== 'idle' ? <Alert type={['paused', 'needs_attention', 'unavailable'].includes(automationStatus.state) ? 'warning' : automationStatus.state === 'completed' ? 'success' : 'info'} showIcon message={automationStatus.state === 'unavailable' ? '自动生产状态暂不可读' : automationStatus.state === 'paused' ? '自动生产 · 已暂停' : `自动生产 · ${automationStatusLabel(automationStatus.state)}`} description={automationStatus.state === 'unavailable' ? '不影响当前书的手动提取、配音、VIDEO 或上传操作。' : automationStatus.state === 'paused' ? `${automationStatus.lastError || '失败项最终自动补跑后仍未成功，已暂停等待处理。'}；并发 ${Number(automationStatus.concurrency || 2)} 本；${automationCountsDescription(automationCounts)}` : `并发 ${Number(automationStatus.concurrency || 2)} 本；${automationCountsDescription(automationCounts)}`} /> : null}
 	<div className="batch-factory-log-list">{giantWaitingBooks.map(book => <section key={`giant-source-${book.id}`}><strong>巨量素材 · {book.title || book.bookId}</strong><span>等待正文读取</span><p>{book.sourceMetadata?.originalReadStage === 'ocr' ? '已进入滚屏 OCR 队列，等待执行器领取；正文回填后自动继续生产。' : book.sourceMetadata?.originalReadStage === 'failed' ? '书城原文获取失败；可手动重试或使用 OCR。' : '正在优先通过书城读取正文。'}</p></section>)}{automationBooks.map(book => {
 		const retryQueued = isComicRetryQueued(book);
 		const record = automationBookRecord(book);
@@ -4510,6 +4511,7 @@ export function BatchFactoryNovelList({ batch, onBack, onBatchChanged, openAutom
     let polling = false;
     let wasRunning = false;
     let automationState = 'idle';
+    let lastLoadedBatchRevision = Number(batch.revision);
     let timer = null;
     const clearTimer = () => { if (timer) { clearTimeout(timer); timer = null; } };
     const poll = async () => {
@@ -4524,7 +4526,11 @@ export function BatchFactoryNovelList({ batch, onBack, onBatchChanged, openAutom
         setAutomationStatus(current => mergeAutomationLogSnapshot(current, next || { state: 'idle', counts: { total: 0, ready: 0, running: 0, queued: 0, pending: 0, failed: 0, blocked: 0 } }));
         if (next?.state === 'running') {
           wasRunning = true;
-          await onBatchChanged?.();
+          const nextRevision = Number(runtime?.batchRevision);
+          if (!Number.isFinite(nextRevision) || nextRevision !== lastLoadedBatchRevision) {
+            await onBatchChanged?.();
+            lastLoadedBatchRevision = nextRevision;
+          }
         } else if (wasRunning) {
           // 任务刚从“执行中”结束，补刷最后一次，拿到最终书籍状态，
           // 避免页面停在结束前的旧画面（如 1 成功 5 异常）。

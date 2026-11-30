@@ -346,6 +346,13 @@ func TestResponseHeaderTimeoutFailsFast(t *testing.T) {
 	}
 }
 
+func TestImageAttemptClassifiesResponseHeaderTimeout(t *testing.T) {
+	err := errors.New(`Post "https://images.example.com/v1/images/generations": http2: timeout awaiting response headers`)
+	if got := shuihuoImageAttemptKindOfError(err, 0); got != "header_timeout" {
+		t.Fatalf("error kind=%q, want header_timeout", got)
+	}
+}
+
 // 第 2 项：立刻回 200 空 body 属于快速失败，同样不能等到 900s。
 func TestRequestBodyEmpty200FailsFast(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

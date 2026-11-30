@@ -102,6 +102,18 @@ func TestComicPageGenerationTaskOnlyBecomesStaleAfterSafetyWindow(t *testing.T) 
 	}
 }
 
+func TestComicPageGenerationLeaseExpiresAfterProviderSafetyWindow(t *testing.T) {
+	now := time.Date(2026, 11, 29, 6, 0, 0, 0, time.UTC)
+	page := batchfactoryv11.ComicPage{Status: "generating", UpdatedAt: now.Add(-3 * time.Minute)}
+	if comicPageGenerationTaskIsStale(page, now) {
+		t.Fatal("three-minute provider request is still inside the safety window")
+	}
+	page.UpdatedAt = now.Add(-7 * time.Minute)
+	if !comicPageGenerationTaskIsStale(page, now) {
+		t.Fatal("seven-minute abandoned generation must be recoverable")
+	}
+}
+
 func TestRecentDurableComicGenerationLeaseSurvivesProcessRestart(t *testing.T) {
 	now := time.Unix(1700000000, 0).UTC()
 	page := batchfactoryv11.ComicPage{Status: "generating", UpdatedAt: now.Add(-time.Minute)}

@@ -1,5 +1,8 @@
 import { LONG_RUNNING_API_TIMEOUT_MS, apiRequest } from './client.js';
 import { stageLargeIntake } from './batchIntakeTransport.js';
+import { createInflightRead } from './inflight-read.js';
+
+const readAssetImagesOnce = createInflightRead();
 
 // The module name remains for import compatibility while the production
 // workbench has moved to the V12 public contract.
@@ -418,7 +421,9 @@ export function updateBookAsset(batchId, bookId, assetId, payload) {
 }
 
 export function listBookAssetImages(batchId, bookId, assetId, options = {}) {
-  return apiRequest(bookAssetImagesPath(batchId, bookId, assetId), options);
+  const path = bookAssetImagesPath(batchId, bookId, assetId);
+  if (Object.keys(options).length) return apiRequest(path, options);
+  return readAssetImagesOnce(path, () => apiRequest(path, options));
 }
 
 // Provider-result registration is intentionally separate from browser upload.

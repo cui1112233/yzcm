@@ -50,6 +50,8 @@ test('真实画风空状态弹窗逐项对齐洛水截图', { skip: !browser }, 
       for(const label of ['选择我的画风','画风来自你的私人画风库；不选择也可以保存作品。','新增私人画风','待确认：无画风','不使用画风','私人画风库暂无画风，可先不选择','取消','确认选择'])if(!text.includes(label))throw Error('缺失：'+label);
       if(!modal.querySelector('input[placeholder="搜索画风名称"]'))throw Error('缺失：搜索画风名称');
       if(!modal.querySelector('.comic-style-empty-art path'))throw Error('空状态插画缺失');
+      if(!modal.querySelector('.comic-style-caption svg'))throw Error('说明行图片图标缺失');
+      if(modal.querySelectorAll('.comic-style-empty-art circle').length<4)throw Error('信封插画对话气泡三点缺失');
       const expected=['comic-style-caption','comic-style-add-btn','comic-style-search','comic-style-selection','comic-style-empty','comic-style-modal-footer'];
       const all=[...modal.querySelectorAll('*')];
       const positions=expected.map(name=>all.indexOf(modal.querySelector('.'+name)));

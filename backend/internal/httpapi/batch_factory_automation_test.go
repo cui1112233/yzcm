@@ -3007,6 +3007,26 @@ func TestAutomationBookQueueTransitionIsExplicit(t *testing.T) {
 	}
 }
 
+func TestAutomationInitialQueueMarksEveryWaitingBookBeforeFirstSlot(t *testing.T) {
+	now := time.Date(2026, 11, 29, 7, 0, 0, 0, time.UTC)
+	books := map[string]any{
+		"book-a": map[string]any{"status": "running", "stage": "assets"},
+		"book-b": map[string]any{"status": "running", "stage": "assets"},
+		"book-c": map[string]any{"status": "running", "stage": "assets"},
+	}
+	queue := []batchfactoryv11.Book{{ID: "book-a"}, {ID: "book-b"}, {ID: "book-c"}}
+	if got := markAutomationInitialQueue(books, queue, "full_submit", now); got != 3 {
+		t.Fatalf("marked=%d, want all three waiting books", got)
+	}
+	counts := automationCountsFromBooks(books)
+	if got := automationNumberValue(counts["queued"], 0); got != 3 {
+		t.Fatalf("queued=%d, want 3 before any worker slot is acquired", got)
+	}
+	if got := automationNumberValue(counts["running"], 0); got != 0 {
+		t.Fatalf("running=%d, want 0 before any worker slot is acquired", got)
+	}
+}
+
 func TestAutomationBooksMissingSourceReturnsOnlyBooksWithoutProductionLines(t *testing.T) {
 	books := []batchfactoryv11.Book{
 		{ID: "ready", SourceText: "第一行\n第二行"},

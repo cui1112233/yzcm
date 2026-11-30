@@ -119,15 +119,29 @@ impl Default for DoubaoConfig {
     }
 }
 
+/// 默认的 V88 线上地址。安装后首次启动即预填此项，用户只需在 V88 设置页
+/// 生成配对码并填入，就能完成配对，不必手工输入服务器地址。
+pub const DEFAULT_V88_BASE_URL: &str = "https://yzcm.site";
+
 /// V88 配对成功后获得的专用执行器凭证。
 ///
 /// 它与本机 HTTP API 的 `server.bearer_token` 完全独立，不能互相复用。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct V88ExecutorConfig {
     pub base_url: String,
     pub executor_id: String,
     pub executor_token: String,
+}
+
+impl Default for V88ExecutorConfig {
+    fn default() -> Self {
+        Self {
+            base_url: DEFAULT_V88_BASE_URL.into(),
+            executor_id: String::new(),
+            executor_token: String::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -293,6 +307,17 @@ mod tests {
         assert!(fs::read_to_string(&path)
             .unwrap()
             .contains("enabled = true"));
+    }
+
+    #[test]
+    fn fresh_install_prefills_production_v88_base_url() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = tmp_path(&dir);
+        let cfg = Config::load_or_create(&path).unwrap();
+        assert_eq!(cfg.v88_executor.base_url, DEFAULT_V88_BASE_URL);
+        assert_eq!(cfg.v88_executor.base_url, "https://yzcm.site");
+        assert!(cfg.v88_executor.executor_id.is_empty());
+        assert!(cfg.v88_executor.executor_token.is_empty());
     }
 
     #[test]

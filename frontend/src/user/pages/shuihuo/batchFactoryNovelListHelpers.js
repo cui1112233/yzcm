@@ -114,9 +114,9 @@ export function batchFactorySourceVersionLabel(book = {}) {
   const version = String(metadata.sourceContentVersion || '').trim().toLowerCase();
   const sourceMode = String(metadata.sourceMode || '').trim().toLowerCase();
   if (sourceMode === 'giant_material') return '巨量素材';
-  if (/^ai[1-5]$/.test(version)) return `小说获取 ${version.toUpperCase()}`;
-  if (version === 'sensitive') return '小说获取（敏感）';
-  if (sourceMode === 'novel_fetch') return '小说获取';
+  if (/^ai[1-5]$/.test(version)) return `批量测书 ${version.toUpperCase()}`;
+  if (version === 'sensitive') return '批量测书（敏感）';
+  if (sourceMode === 'novel_fetch') return '批量测书';
   return '原文';
 }
 
@@ -175,7 +175,7 @@ export function sensitiveProcessingDetail(book = {}) {
 export function batchFactorySourceKind(book = {}) {
   const mode = String(book?.sourceMetadata?.sourceMode || '').trim().toLowerCase();
   if (mode === 'giant_material') return '巨量素材';
-  if (mode === 'novel_fetch') return '小说获取';
+  if (mode === 'novel_fetch') return '批量测书';
   if (mode === 'manual_original') return '书城原文';
   return '原文';
 }

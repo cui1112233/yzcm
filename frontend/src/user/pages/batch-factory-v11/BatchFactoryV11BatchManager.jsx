@@ -21,8 +21,8 @@ export function BatchFactoryV11BatchManager({ open, initialTab = 'new', onClose,
     <Alert
       type="success"
       showIcon
-      message="已接收小说获取任务 · 100 本"
-      description="小说获取已经提供 sourceTaskId、Book ID、标题、平台、TXT 与来源元数据；批量工厂不会重新抓小说或再次要求输入 Book ID。"
+      message="已接收批量测书任务 · 100 本"
+      description="批量测书已经提供 sourceTaskId、Book ID、标题、平台、TXT 与来源元数据；批量工厂不会重新抓小说或再次要求输入 Book ID。"
     />
 
     <section className="bf11-batch-intake-card">
@@ -55,7 +55,7 @@ export function BatchFactoryV11BatchManager({ open, initialTab = 'new', onClose,
         key: 'fallback',
         label: '其他导入方式（备用）',
         children: <div className="bf11-fallback-import">
-          <Typography.Text type="secondary">正常批量用户从“小说获取”转入；这里只保留临时文案和本地文件的备用入口。</Typography.Text>
+          <Typography.Text type="secondary">正常批量用户从“批量测书”转入；这里只保留临时文案和本地文件的备用入口。</Typography.Text>
           <Typography.Text strong>手动粘贴</Typography.Text>
           <Input.TextArea
             rows={8}

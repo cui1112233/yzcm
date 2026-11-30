@@ -343,7 +343,7 @@ function MergeTimingPanel({ batch, item, videoStates, projectStatus, mergeCapabi
 
         {!allVideosReady ? <Alert type="info" showIcon message="等待全部 VIDEO 生成完成" description="只有当前小说的每个 VIDEO 都成功产生视频文件后，才允许合并，避免缺段或串书。" /> : null}
         {mergeCapability && mergeCapability.ready === false ? <Alert type="warning" showIcon message="视频合并服务未就绪" description={mergeCapability.reason || '服务器未检测到 FFmpeg'} /> : null}
-        {!validBookId ? <Alert type="warning" showIcon message="当前小说没有可用于最终文件名的书ID" description="小说获取正常转入的任务会携带书ID；合并成品固定使用 {书ID}.mp4，避免后续上传时串书。" /> : null}
+        {!validBookId ? <Alert type="warning" showIcon message="当前小说没有可用于最终文件名的书ID" description="批量测书正常转入的任务会携带书ID；合并成品固定使用 {书ID}.mp4，避免后续上传时串书。" /> : null}
         <Typography.Text type="secondary">跟随音频时长目前只预留入口，配音流程接入后再启用；这里的倍率也与外部后台“解压倍速”保持独立。</Typography.Text>
 
         <Space wrap>

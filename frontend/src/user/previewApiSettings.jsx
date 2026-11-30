@@ -12,9 +12,16 @@ import '../shared/styles/account-center-pixel-parity.css';
 import { createAntTheme, parseThemeId } from '../shared/styles/theme';
 import { SettingsPage } from './pages/SettingsPage';
 import ApiConfigPage from './pages/ApiConfigPage';
+import ProfilePage from './pages/ProfilePage';
+import TeamPage from './pages/TeamPage';
+import AccountOverviewPage from './pages/AccountOverviewPage';
+import SecurityPage from './pages/SecurityPage';
+import EnergyBillingPage from './pages/EnergyBillingPage';
+import AccountRolePage from './pages/AccountRolePage';
 import { HomePage } from './pages/HomePage';
 import { applyPreviewChannelEdits } from './pages/apiIntegrationChannelEdits';
 import { isCatalogModelAvailable } from './pages/apiConfigCatalogMerge';
+import { AccountCenterLayout } from '../shared/layouts/AccountCenterLayout.jsx';
 
 const params = new URLSearchParams(window.location.search);
 const theme = params.get('theme') === 'light' ? 'light' : 'dark';
@@ -179,7 +186,59 @@ window.fetch = (input, init) => {
       productionRetentionDays: 7,
       pet: 'cm-penguin',
       notifications: { soundEnabled: true, soundVolume: 60, petVisible: true },
-      canManageApi: true
+      canConfigureAPI: true,
+      canAddCustomModel: true,
+      canEditAddress: true,
+      catalogSource: 'full'
+    }));
+  }
+  if (url.includes('/api/member/me')) {
+    return Promise.resolve(jsonResponse({
+      member: {
+        username: 'choushiyiguai',
+        displayName: 'choushiyiguai',
+        canonicalRole: '开发创始',
+        teamTitle: '最高管理员'
+      },
+      team: { id: 'yzcm', name: '一战晟铭' }
+    }));
+  }
+  if (url.includes('/api/member/security')) {
+    return Promise.resolve(jsonResponse({
+      mfa: { enabled: true },
+      sessions: [{ id: 'current', current: true, browser: 'Chrome', os: 'Windows', issuedAt: new Date().toISOString(), ipHint: '本机' }],
+      persistentSessions: [],
+      otherSessionCount: 0
+    }));
+  }
+  if (url.includes('/api/account-center/') && !url.includes('/api/account-center/admin/')) {
+    const team = { id: 'yzcm', name: '一战晟铭', managerUsername: 'choushiyiguai', archivedAt: null };
+    const subject = { username: 'choushiyiguai', displayName: 'choushiyiguai', role: 'founder', teamId: 'yzcm' };
+    const filter = { from: '2026-11-01T00:00:00+08:00', to: '2026-12-01T00:00:00+08:00', timeZone: 'Asia/Shanghai' };
+    const balance = { available: true, amount: '8620', unit: 'energy' };
+    const consumption = { actualCost: '1380', unit: 'energy', requestCount: 286, reconciledCount: 280, pendingCount: 6 };
+    if (url.includes('/energy/teams')) return Promise.resolve(jsonResponse({ filter, teams: [{ team, balance, consumption }], limit: 12, offset: 0, hasMore: false, rechargeUrl: 'http://newapi.yzcm.site/' }));
+    if (url.includes('/energy/ranking')) return Promise.resolve(jsonResponse({ team, filter, entries: [{ username: 'choushiyiguai', displayName: 'choushiyiguai', rank: 1, actualCost: '1380' }], limit: 8, offset: 0, hasMore: false }));
+    if (url.includes('/energy/ledger')) return Promise.resolve(jsonResponse({ team, filter, unit: 'energy', entries: [], limit: 20, offset: 0, hasMore: false }));
+    if (url.includes('/energy')) return Promise.resolve(jsonResponse({ team, filter, balance, consumption, rechargeUrl: 'http://newapi.yzcm.site/' }));
+    return Promise.resolve(jsonResponse({ subject, team, filter, balance, consumption, canViewAllTeams: true, rechargeUrl: 'http://newapi.yzcm.site/' }));
+  }
+  if (url.includes('/api/account-center/admin/audit')) {
+    return Promise.resolve(jsonResponse({ events: [] }));
+  }
+  if (url.includes('/api/account-center/admin/teams')) {
+    return Promise.resolve(jsonResponse({
+      actions: ['create_team', 'create_member', 'create_manager'],
+      teams: [{
+        id: 'yzcm',
+        name: '一战晟铭',
+        actions: ['view_audit', 'create_member', 'create_manager'],
+        accounts: [
+          { username: 'choushiyiguai', displayName: 'choushiyiguai', role: 'founder', active: true, balance: 8620, monthConsumption: 1380, actions: [] },
+          { username: 'manager-demo', displayName: '内容管理员', role: 'manager', active: true, balance: 3200, monthConsumption: 640, actions: [] }
+        ]
+      }],
+      ungrouped: []
     }));
   }
   if (url.includes('/api/shuihuo-production/giant-material-executors')) return Promise.resolve(jsonResponse({ executors: [] }));
@@ -196,12 +255,35 @@ function PreviewRoot() {
     document.documentElement.dataset.scheme = parsed.scheme;
     if (parsed.mode !== 'system') document.documentElement.dataset.theme = parsed.mode;
   }, [preference]);
+  const account = {
+    displayName: 'choushiyiguai',
+    canonicalRole: '开发创始',
+    capabilities: ['team_governance', 'account_governance', 'platform_admin']
+  };
+  const pageMap = {
+    account: [<ApiConfigPage />, '/api-config'],
+    profile: [<ProfilePage />, '/profile'],
+    team: [<TeamPage />, '/team'],
+    overview: [<AccountOverviewPage />, '/account'],
+    security: [<SecurityPage />, '/security'],
+    usage: [<EnergyBillingPage />, '/usage'],
+    accounts: [<AccountRolePage />, '/accounts']
+  };
+  const [previewPage, previewPath] = pageMap[view] || pageMap.account;
   return (
     <ConfigProvider theme={createAntTheme(preference, theme)}>
       {view === 'home'
         ? <HomePage isLoggedIn={false} onOpenLogin={() => {}} theme={parseThemeId(preference).mode === 'light' ? 'light' : 'dark'} />
-        : view === 'account'
-          ? <ApiConfigPage />
+        : Object.hasOwn(pageMap, view)
+          ? <AccountCenterLayout
+              account={account}
+              username="choushiyiguai"
+              avatar={{ emoji: 'C', background: '#f66b62' }}
+              pathname={previewPath}
+              onReturn={() => {}}
+              onLogout={() => {}}
+              impersonation={{ actorUsername: 'choushiyiguai', active: false, canSwitch: true }}
+            >{previewPage}</AccountCenterLayout>
           : <SettingsPage themePreference={preference} onThemeChange={setPreference} />}
     </ConfigProvider>
   );

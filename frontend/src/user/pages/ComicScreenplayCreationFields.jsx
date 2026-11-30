@@ -1,6 +1,6 @@
 import OriginalIcon from './ComicScreenplayIcon.jsx';
 import { Alert, Button, Input, Modal, Select, Spin, Upload } from 'antd';
-import { Check, FileText, ImageOff, Palette, Search, UploadCloud, X } from 'lucide-react';
+import { Check, FileText, Image as ImageIcon, ImageOff, Search, UploadCloud, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createComicCreativeStyle, getComicStylePreview } from '../../shared/api/comicScreenplay.js';
 import { listAvailableModels } from '../../shared/api/modelCatalog.js';
@@ -52,15 +52,21 @@ function StylePreview({ src, name }) {
     : <span className="comic-style-placeholder"><ImageOff size={22} /><small>{failed ? '预览加载失败' : src ? '加载预览…' : '暂无预览图'}</small></span>;
 }
 
+// 洛水空状态：信封装着一张图片卡片，右上角三点对话气泡（按参考截图重绘）
 function ComicStyleEmptyArt() {
   return <svg className="comic-style-empty-art" viewBox="0 0 220 150" aria-hidden="true" focusable="false">
-    <ellipse cx="108" cy="138" rx="55" ry="7" fill="#495261" opacity=".42" />
-    <path d="M77 69h72a7 7 0 0 1 7 7v45a7 7 0 0 1-7 7H77a7 7 0 0 1-7-7V76a7 7 0 0 1 7-7z" fill="#6d7584" />
-    <rect x="79" y="77" width="68" height="44" rx="3" fill="#929bab" opacity=".72" />
-    <path d="M95 128h36l7 9H88z" fill="#6d7584" />
-    <rect x="80" y="134" width="66" height="7" rx="3.5" fill="#7d8695" />
-    <path d="M133 38a15 15 0 0 1 15 15c0 5.1-2.6 9.6-6.5 12.2l1.2 9.3-8.4-5.2a15.2 15.2 0 0 1-3.8.5 15 15 0 1 1 2.5-29.8z" fill="#8993a3" />
-    <circle cx="134" cy="52" r="3" fill="#c7cdd7" opacity=".82" />
+    <ellipse cx="110" cy="137" rx="57" ry="7" fill="#495261" opacity=".42" />
+    <rect x="69" y="30" width="62" height="66" rx="3" fill="#99a1b0" />
+    <rect x="76" y="38" width="48" height="25" rx="2" fill="#7b8494" />
+    <rect x="76" y="70" width="48" height="3" rx="1.5" fill="#7b8494" />
+    <rect x="76" y="78" width="34" height="3" rx="1.5" fill="#7b8494" />
+    <path d="M52 74h116v45a5 5 0 0 1-5 5H57a5 5 0 0 1-5-5z" fill="#727b8b" />
+    <path d="M52 74l58 35 58-35v14l-58 35-58-35z" fill="#7f8898" />
+    <circle cx="147" cy="28" r="19" fill="#8b94a4" />
+    <path d="M135 42l-5 12 15-8z" fill="#8b94a4" />
+    <circle cx="140" cy="28" r="2.6" fill="#c9cfd9" />
+    <circle cx="147" cy="28" r="2.6" fill="#c9cfd9" />
+    <circle cx="154" cy="28" r="2.6" fill="#c9cfd9" />
   </svg>;
 }
 
@@ -99,7 +105,7 @@ export function ComicStylePicker({ value, onChange, styles = [], disabled = fals
       footer={<div className="comic-style-modal-footer"><Button className="comic-style-cancel" onClick={() => setOpen(false)}>取消</Button><Button className="comic-style-confirm" type="primary" onClick={confirmStyle}>确认选择</Button></div>}
       width={780}
     >
-      <p className="comic-style-caption"><Palette size={13} />画风来自你的私人画风库；不选择也可以保存作品。</p>
+      <p className="comic-style-caption"><ImageIcon size={14} />画风来自你的私人画风库；不选择也可以保存作品。</p>
       <Button className="comic-style-add-btn" onClick={() => { setNewName(''); setNewPrompt(''); setAddError(''); setAddOpen(true); }}>新增私人画风</Button>
       <Input className="comic-style-search" prefix={<Search size={14} />} value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索画风名称" allowClear />
       <div className="comic-style-selection"><span>待确认：{draft?.style_name || '无画风'}</span><Button className="comic-style-none-btn" size="small" onClick={() => setDraft({ style_id: null, style_name: '' })}>不使用画风</Button></div>

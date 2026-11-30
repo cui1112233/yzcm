@@ -188,7 +188,7 @@ export function BatchFactoryV11UiPage({ initialBatchId = '' } = {}) {
     return <div data-bf-v11-ui="final" style={{ minHeight: 460, display: 'grid', placeItems: 'center' }}>
       <Empty
         description={intake ? <Space direction="vertical" size={8}>
-          <Typography.Text>已读取小说获取转入任务，等待你明确创建 V11 批次。</Typography.Text>
+          <Typography.Text>已读取批量测书转入任务，等待你明确创建 V11 批次。</Typography.Text>
           <Space wrap>
             <Tag>Intake {intake.id || '—'}</Tag>
             <Tag color={intakeState.consumed ? 'default' : 'processing'}>{intakeStatus}</Tag>
@@ -709,7 +709,7 @@ export function BatchFactoryV11UiPage({ initialBatchId = '' } = {}) {
 
       <Modal title="新建批次" open={batchManagerOpen} onCancel={() => setBatchManagerOpen(false)} onOk={createNewBatch} okText="创建">
         <Input placeholder="批次名称" value={newBatchTitle} onChange={event => setNewBatchTitle(event.target.value)} />
-        <Typography.Text type="secondary">创建后可从小说获取导入书目，或在当前批次继续配置。</Typography.Text>
+        <Typography.Text type="secondary">创建后可从批量测书导入书目，或在当前批次继续配置。</Typography.Text>
       </Modal>
 
       <Modal title="历史批次" open={historyOpen} footer={null} onCancel={() => setHistoryOpen(false)}>
