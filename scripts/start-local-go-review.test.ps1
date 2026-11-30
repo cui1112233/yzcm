@@ -45,5 +45,9 @@ if (-not $script.Contains("Read-ReviewValue 'QIANTIE_V88_N8_COMIC_OPEN_API_KEY'"
 if (-not $script.Contains('QIANTIE_N8_COMIC_OPEN_API_KEY')) { throw 'missing N8 comic runtime config' }
 if (-not $script.Contains("Read-ReviewValue 'QIANTIE_V88_N8_COMIC_PRODUCER_ACCOUNTS'")) { throw 'missing local N8 producer account source config' }
 if (-not $script.Contains('QIANTIE_N8_COMIC_PRODUCER_ACCOUNTS')) { throw 'missing N8 producer account runtime config' }
+foreach ($name in @('BASE_URL', 'USERNAME', 'PASSWORD')) {
+  if (-not $script.Contains("'QIANTIE_V88_YZCM_ADMIN_$name'")) { throw "missing YZCM admin $name source config" }
+  if (-not $script.Contains("YZCM_ADMIN_$name")) { throw "missing YZCM admin $name runtime config" }
+}
 if (-not (Test-Path -LiteralPath (Join-Path $ffmpegDir 'ffmpeg.exe'))) { throw 'bundled ffmpeg missing' }
 Write-Output 'Local review launcher FFmpeg and local merge contract passed.'

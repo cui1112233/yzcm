@@ -139,6 +139,26 @@ if ($EnableLocalMerge) {
 $env:QIANTIE_BATCH_FACTORY_V11_DYNAMIC_TEXT_PROVIDER = '1'
 # No Node/3001 fallback. Migrated routes are served directly by Go.
 $env:QIANTIE_REDIS_URL = 'redis://127.0.0.1:6379'
+# YZCM manager provisioning is configured only on the Go server. Keep the
+# administrator credential out of browser bundles and never print its value.
+$yzcmAdminMapping = @{
+  'QIANTIE_V88_YZCM_ADMIN_BASE_URL' = 'YZCM_ADMIN_BASE_URL'
+  'QIANTIE_V88_YZCM_ADMIN_USERNAME' = 'YZCM_ADMIN_USERNAME'
+  'QIANTIE_V88_YZCM_ADMIN_PASSWORD' = 'YZCM_ADMIN_PASSWORD'
+}
+foreach ($sourceName in $yzcmAdminMapping.Keys) {
+  $value = Read-ReviewValue $sourceName
+  if (-not [string]::IsNullOrWhiteSpace($value)) {
+    [Environment]::SetEnvironmentVariable($yzcmAdminMapping[$sourceName], $value, 'Process')
+  } else {
+    [Environment]::SetEnvironmentVariable($yzcmAdminMapping[$sourceName], $null, 'Process')
+  }
+}
+if ($env:YZCM_ADMIN_BASE_URL -and $env:YZCM_ADMIN_USERNAME -and $env:YZCM_ADMIN_PASSWORD) {
+  Write-Output 'YZCM manager wallet binding is configured.'
+} else {
+  Write-Output 'YZCM manager wallet binding is not configured.'
+}
 # Novel Fetch and merge share the same TOS account configuration. The Go
 # runtime keeps separate object-key prefixes, so credentials stay centralized
 # without mixing novel text and merged video objects.
