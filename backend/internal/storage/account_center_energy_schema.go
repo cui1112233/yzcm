@@ -48,7 +48,7 @@ ADD COLUMN sync_parent_levels SMALLINT UNSIGNED NOT NULL DEFAULT 1 AFTER filesys
 const accountCenterYZCMBindingStatement = `CREATE TABLE IF NOT EXISTS account_center_yzcm_bindings (
  username VARCHAR(32) NOT NULL,
  team_id VARCHAR(64) NOT NULL,
- yzcm_user_id VARCHAR(191) NOT NULL,
+ yzcm_user_id VARCHAR(191) NULL,
  yzcm_username VARCHAR(191) NOT NULL,
  status ENUM('pending','active','failed','disabled') NOT NULL DEFAULT 'pending',
  last_error_code VARCHAR(64) NULL,

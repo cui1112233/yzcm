@@ -194,6 +194,21 @@ func (t adminTx) createAccount(ctx context.Context, c AdminChange) error {
 	return recordError(err)
 }
 
+func (t adminTx) ensurePendingYZCMBinding(ctx context.Context, username, teamID string) error {
+	if username == "" || teamID == "" {
+		return nil
+	}
+	remoteUsername := username
+	if username == FounderUsername {
+		remoteUsername = FounderYZCMUsername
+	}
+	_, err := t.tx.ExecContext(ctx, `INSERT INTO account_center_yzcm_bindings
+(username,team_id,yzcm_username,status) VALUES (?,?,?,'pending')
+ON DUPLICATE KEY UPDATE team_id=VALUES(team_id),yzcm_username=VALUES(yzcm_username),
+status=IF(status='active',status,'pending'),updated_at=CURRENT_TIMESTAMP(6)`, username, teamID, remoteUsername)
+	return recordError(err)
+}
+
 func (t adminTx) Change(ctx context.Context, c AdminChange) error {
 	switch c.Action {
 	case "create_team":
@@ -205,7 +220,10 @@ func (t adminTx) Change(ctx context.Context, c AdminChange) error {
 		if err := insertTeam(ctx, t.tx, Team{ID: c.TeamID, Name: c.TeamName, ManagerUsername: c.Username, CreatedBy: c.Actor}); err != nil {
 			return err
 		}
-		return insertTeamMembership(ctx, t.tx, c.TeamID, c.Username)
+		if err := insertTeamMembership(ctx, t.tx, c.TeamID, c.Username); err != nil {
+			return err
+		}
+		return t.ensurePendingYZCMBinding(ctx, c.Username, c.TeamID)
 	case "create_account", "accept_invite":
 		if err := t.createAccount(ctx, c); err != nil {
 			return err
@@ -219,7 +237,13 @@ func (t adminTx) Change(ctx context.Context, c AdminChange) error {
 			return nil
 		}
 		_, err := t.tx.ExecContext(ctx, `INSERT INTO account_center_memberships(team_id,username) VALUES(?,?)`, c.TeamID, c.Username)
-		return recordError(err)
+		if err = recordError(err); err != nil {
+			return err
+		}
+		if c.Role == RoleManager {
+			return t.ensurePendingYZCMBinding(ctx, c.Username, c.TeamID)
+		}
+		return nil
 	case "archive_team", "restore_team":
 		if c.Action == "archive_team" {
 			_, err := t.tx.ExecContext(ctx, `UPDATE account_center_teams SET archived_at=CURRENT_TIMESTAMP(6) WHERE id=?`, c.TeamID)
@@ -239,6 +263,9 @@ func (t adminTx) Change(ctx context.Context, c AdminChange) error {
 	switch c.Action {
 	case "set_member", "set_manager", "set_developer":
 		_, err = t.tx.ExecContext(ctx, `UPDATE account_center_profiles SET role=? WHERE username=?`, c.Role, c.Username)
+		if err == nil && c.Role == RoleManager && c.TeamID != "" {
+			err = t.ensurePendingYZCMBinding(ctx, c.Username, c.TeamID)
+		}
 		if err == nil && c.Role != RoleDeveloper {
 			_, err = t.tx.ExecContext(ctx, `UPDATE account_center_grants SET revoked_at=CURRENT_TIMESTAMP(6) WHERE username=? AND scope=? AND revoked_at IS NULL`, c.Username, GrantScopePlatform)
 		}

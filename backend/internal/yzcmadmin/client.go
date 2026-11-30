@@ -18,6 +18,7 @@ import (
 
 var (
 	ErrNotConfigured = errors.New("YZCM administrator is not configured")
+	ErrNotFound      = errors.New("YZCM account not found")
 	ErrUnauthorized  = errors.New("YZCM administrator authentication failed")
 	ErrConflict      = errors.New("YZCM account already exists")
 	ErrUnavailable   = errors.New("YZCM administrator service unavailable")
@@ -192,7 +193,7 @@ func (c *client) FindUser(ctx context.Context, username string) (User, error) {
 			return user, nil
 		}
 	}
-	return User{}, ErrUnavailable
+	return User{}, ErrNotFound
 }
 
 func (c *client) CreateUser(ctx context.Context, input CreateUserInput) (User, error) {
