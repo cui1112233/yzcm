@@ -45,6 +45,26 @@ const receiptBindingIdentityUpgradeStatement = `ALTER TABLE yzcm_usage_receipt_b
 ADD COLUMN filesystem_identity VARCHAR(224) CHARACTER SET ascii COLLATE ascii_bin NULL AFTER origin,
 ADD COLUMN sync_parent_levels SMALLINT UNSIGNED NOT NULL DEFAULT 1 AFTER filesystem_identity`
 
+const accountCenterYZCMBindingStatement = `CREATE TABLE IF NOT EXISTS account_center_yzcm_bindings (
+ username VARCHAR(32) NOT NULL,
+ team_id VARCHAR(64) NOT NULL,
+ yzcm_user_id VARCHAR(191) NOT NULL,
+ yzcm_username VARCHAR(191) NOT NULL,
+ status ENUM('pending','active','failed','disabled') NOT NULL DEFAULT 'pending',
+ last_error_code VARCHAR(64) NULL,
+ last_error_message VARCHAR(512) NULL,
+ balance_amount DECIMAL(40,10) NULL,
+ balance_updated_at DATETIME(6) NULL,
+ last_sync_at DATETIME(6) NULL,
+ created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+ updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+ PRIMARY KEY (username),
+ UNIQUE KEY account_center_yzcm_team (team_id),
+ UNIQUE KEY account_center_yzcm_user (yzcm_user_id),
+ CONSTRAINT account_center_yzcm_binding_account FOREIGN KEY (username) REFERENCES accounts(username),
+ CONSTRAINT account_center_yzcm_binding_team FOREIGN KEY (team_id) REFERENCES account_center_teams(id)
+ ) ENGINE=InnoDB`
+
 func AccountCenterEnergyMigrations() []Migration {
 	return []Migration{{
 		Version: 8800406,
@@ -67,6 +87,10 @@ ADD INDEX yzcm_usage_actor_time (actor_username, created_at)`, backfillEnergyTea
 		SQL:              []string{receiptBindingIdentityUpgradeStatement},
 		Adopt:            upgradeEnergyReceiptBindingIdentity,
 		Reconcile:        verifyEnergyReceiptBindingTable,
+	}, {
+		Version:          8800417,
+		CallbackChecksum: "v88-account-center-yzcm-manager-binding-v1",
+		SQL:              []string{accountCenterYZCMBindingStatement},
 	}}
 }
 

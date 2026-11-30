@@ -45,6 +45,36 @@ func TestEnergyAttributionMigrationRegisteredAfterAccountGovernance(t *testing.T
 	}
 }
 
+func TestAccountCenterEnergyRegistersManagerWalletBindingMigration(t *testing.T) {
+	var found []Migration
+	for _, migration := range AppMigrations() {
+		if migration.Version == 8800417 {
+			found = append(found, migration)
+		}
+	}
+	if len(found) != 1 {
+		t.Fatalf("manager wallet binding migrations = %d, want one 8800417", len(found))
+	}
+	ddl := strings.Join(found[0].SQL, "\n")
+	for _, want := range []string{
+		"account_center_yzcm_bindings",
+		"username VARCHAR(32)",
+		"team_id VARCHAR(64)",
+		"yzcm_user_id VARCHAR(191)",
+		"status ENUM('pending','active','failed','disabled')",
+		"balance_amount DECIMAL(40,10)",
+	} {
+		if !strings.Contains(ddl, want) {
+			t.Errorf("manager wallet binding migration missing %q", want)
+		}
+	}
+	for _, forbidden := range []string{"password", "access_token", "api_key"} {
+		if strings.Contains(strings.ToLower(ddl), forbidden) {
+			t.Errorf("manager wallet binding migration stores forbidden secret field %q", forbidden)
+		}
+	}
+}
+
 func TestEnergyReceiptBindingMigrationRegisteredOnce(t *testing.T) {
 	var count int
 	for _, migration := range AppMigrations() {

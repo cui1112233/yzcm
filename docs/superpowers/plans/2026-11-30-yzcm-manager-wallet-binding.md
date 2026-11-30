@@ -32,7 +32,7 @@
 - Create: `backend/internal/accountcenter/yzcm_binding_store_test.go`
 
 **Interfaces:**
-- Produces: `YZCMBinding`, `YZCMBindingStore`, `MySQLYZCMBindingStore`, and migration `8800412`.
+- Produces: `YZCMBinding`, `YZCMBindingStore`, `MySQLYZCMBindingStore`, and migration `8800417`.
 - Consumes: existing `storage.Migration`, `account_center_teams`, and `account_center_audit_events`.
 
 - [ ] **Step 1: Write failing migration and repository tests**
@@ -41,7 +41,7 @@
 func TestAccountCenterEnergyRegistersManagerWalletBindingMigration(t *testing.T) {
     var found bool
     for _, migration := range AccountCenterEnergyMigrations() {
-        if migration.Version == 8800412 { found = true }
+        if migration.Version == 8800417 { found = true }
     }
     if !found { t.Fatal("manager wallet binding migration missing") }
 }
@@ -58,7 +58,7 @@ func TestYZCMBindingStoreRoundTripsStateWithoutSecrets(t *testing.T) {
 
 Run: `cd backend; go test ./internal/storage ./internal/accountcenter -run "ManagerWalletBinding|YZCMBinding" -count=1`
 
-Expected: FAIL because migration `8800412` and binding types do not exist.
+Expected: FAIL because migration `8800417` and binding types do not exist.
 
 - [ ] **Step 3: Add the frozen migration and focused repository**
 
