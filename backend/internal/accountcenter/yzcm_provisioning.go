@@ -22,6 +22,7 @@ type YZCMProvisioner struct {
 type YZCMProvisioning interface {
 	ProvisionNewManager(context.Context, string, string, string) error
 	ProvisionPendingLogin(context.Context, Identity, string) error
+	ChangePassword(context.Context, string, string) error
 }
 
 func (p YZCMProvisioner) now() time.Time {
@@ -87,6 +88,20 @@ func (p YZCMProvisioner) ProvisionPendingLogin(ctx context.Context, identity Ide
 
 func (p YZCMProvisioner) BindFounderRoot(ctx context.Context, teamID, password string) error {
 	return p.ProvisionNewManager(ctx, FounderUsername, teamID, password)
+}
+
+func (p YZCMProvisioner) ChangePassword(ctx context.Context, username, password string) error {
+	if p.Bindings == nil || p.Remote == nil || password == "" {
+		return ErrInvalid
+	}
+	binding, err := p.Bindings.YZCMBindingByUsername(ctx, username)
+	if errors.Is(err, ErrNotFound) || binding.Status != YZCMBindingActive {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return p.Remote.ChangePassword(ctx, binding.YZCMUserID, password)
 }
 
 func (p YZCMProvisioner) activate(ctx context.Context, binding YZCMBinding, user yzcmadmin.User) error {

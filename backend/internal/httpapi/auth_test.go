@@ -14,11 +14,14 @@ import (
 )
 
 type authTestStore struct {
-	account  auth.Account
-	password string
-	session  auth.Session
-	sessions []auth.Session
-	findErr  error
+	account     auth.Account
+	password    string
+	session     auth.Session
+	sessions    []auth.Session
+	findErr     error
+	updateErr   error
+	updateCalls int
+	onUpdate    func()
 }
 
 func (s *authTestStore) FindAccount(context.Context, string) (auth.Account, error) {
@@ -30,9 +33,18 @@ func (s *authTestStore) FindAccount(context.Context, string) (auth.Account, erro
 	}
 	return s.account, nil
 }
-func (s *authTestStore) CreateAccount(context.Context, auth.Account) error            { return nil }
-func (s *authTestStore) UpdatePassword(context.Context, string, string, string) error { return nil }
-func (s *authTestStore) SetActive(context.Context, string, bool) error                { return nil }
+func (s *authTestStore) CreateAccount(context.Context, auth.Account) error { return nil }
+func (s *authTestStore) UpdatePassword(_ context.Context, _ string, hash, algorithm string) error {
+	s.updateCalls++
+	if s.onUpdate != nil {
+		s.onUpdate()
+	}
+	if s.updateErr == nil {
+		s.account.PasswordHash, s.account.PasswordAlgorithm = hash, algorithm
+	}
+	return s.updateErr
+}
+func (s *authTestStore) SetActive(context.Context, string, bool) error { return nil }
 func (s *authTestStore) CreateSession(_ context.Context, session auth.Session) error {
 	s.session = session
 	return nil

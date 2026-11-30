@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"qiantie/backend/internal/accountcenter"
 	"qiantie/backend/internal/auth"
 )
 
@@ -603,7 +604,7 @@ func minInt(a, b int) int {
 	return b
 }
 
-func changeMemberPassword(ctx context.Context, username, currentPassword, newPassword, currentToken string, accounts auth.Store) (int64, error) {
+func changeMemberPassword(ctx context.Context, username, currentPassword, newPassword, currentToken string, accounts auth.Store, coordinators ...accountcenter.YZCMProvisioning) (int64, error) {
 	account, err := accounts.FindAccount(ctx, username)
 	if err != nil {
 		return 0, err
@@ -621,7 +622,19 @@ func changeMemberPassword(ctx context.Context, username, currentPassword, newPas
 	if err != nil {
 		return 0, err
 	}
+	var coordinator accountcenter.YZCMProvisioning
+	if len(coordinators) > 0 {
+		coordinator = coordinators[0]
+	}
+	if coordinator != nil {
+		if err := coordinator.ChangePassword(ctx, username, newPassword); err != nil {
+			return 0, fmt.Errorf("YZCM 密码同步失败，请稍后重试")
+		}
+	}
 	if err := accounts.UpdatePassword(ctx, username, hash, algorithm); err != nil {
+		if coordinator != nil {
+			_ = coordinator.ChangePassword(ctx, username, currentPassword)
+		}
 		return 0, err
 	}
 	if revoker, ok := accounts.(interface {
@@ -775,12 +788,17 @@ func RegisterMemberProfileRoutes(root *http.ServeMux, authMiddleware BridgeAuth,
 		var input struct {
 			CurrentPassword string `json:"currentPassword"`
 			NewPassword     string `json:"newPassword"`
+			ConfirmRootSync bool   `json:"confirmRootSync"`
 		}
 		if json.NewDecoder(http.MaxBytesReader(w, req.Body, 16<<10)).Decode(&input) != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请求内容无效"})
 			return
 		}
-		revoked, err := changeMemberPassword(req.Context(), identity.Username, input.CurrentPassword, input.NewPassword, bearerToken(req), accounts)
+		if identity.Username == accountcenter.FounderUsername && !input.ConfirmRootSync {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请确认同时修改 YZCM root 账号密码"})
+			return
+		}
+		revoked, err := changeMemberPassword(req.Context(), identity.Username, input.CurrentPassword, input.NewPassword, bearerToken(req), accounts, authMiddleware.YZCMProvisioner)
 		if err != nil {
 			status := http.StatusBadRequest
 			if err == auth.ErrNotFound {

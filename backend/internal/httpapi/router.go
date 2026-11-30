@@ -499,7 +499,7 @@ func NewRouter(options RouterOptions) http.Handler {
 	// Release notes ship inside this binary and are matched against the release
 	// manifest, so a stale or mismatched release cannot show the wrong payload.
 	registerProductUpdateRoute(root, options.RuntimeManifestPath, releasenotes.Default())
-	auth := BridgeAuth{Secret: options.BridgeSecret, Now: options.Now, Users: options.Users, AuthStore: options.AuthStore, AccountCenterStore: options.AccountCenterStore, SessionResolver: options.SessionResolver}
+	auth := BridgeAuth{Secret: options.BridgeSecret, Now: options.Now, Users: options.Users, AuthStore: options.AuthStore, AccountCenterStore: options.AccountCenterStore, SessionResolver: options.SessionResolver, YZCMProvisioner: options.YZCMProvisioner}
 	impersonation := accountImpersonation{auth: auth}
 	impersonation.register(root)
 	novelScope := novelFetchAccountScopeResolver(options.AuthStore, options.MemberProfileStore)

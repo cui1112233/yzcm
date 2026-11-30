@@ -27,6 +27,10 @@ func (f *yzcmProvisioningFixture) ProvisionPendingLogin(_ context.Context, ident
 	f.calls = append(f.calls, yzcmProvisioningCall{identity.Username, identity.TeamID, password})
 	return f.err
 }
+func (f *yzcmProvisioningFixture) ChangePassword(_ context.Context, username, password string) error {
+	f.calls = append(f.calls, yzcmProvisioningCall{username: username, password: password})
+	return f.err
+}
 
 func TestCreateManagerDefaultsToCreatingYZCMAccount(t *testing.T) {
 	store := &directoryTestStore{directory: ac.AdminDirectory{People: []ac.Identity{{Username: "boss", Role: ac.RoleFounder, Active: true}}}}

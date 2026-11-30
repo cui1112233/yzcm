@@ -44,6 +44,7 @@ type BridgeAuth struct {
 	AccountCenterStore accountcenter.Store
 	SessionResolver    func(context.Context, string) (BridgeIdentity, error)
 	IdentityScope      func(context.Context, BridgeIdentity, string) (BridgeIdentity, error)
+	YZCMProvisioner    accountcenter.YZCMProvisioning
 }
 
 func canonicalBridgePayload(username, issuedAt, isOwner, method, pathname string) string {

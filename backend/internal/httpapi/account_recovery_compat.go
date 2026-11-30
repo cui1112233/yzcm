@@ -304,7 +304,17 @@ func RegisterAccountRecoveryStatusCompat(root *http.ServeMux, middleware BridgeA
 			return
 		}
 		hash, algorithm, err := auth.HashPassword(input.Password)
-		if err != nil || middleware.AuthStore.UpdatePassword(req.Context(), username, hash, algorithm) != nil {
+		if err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "密码保存失败"})
+			return
+		}
+		if middleware.YZCMProvisioner != nil {
+			if err := middleware.YZCMProvisioner.ChangePassword(req.Context(), username, input.Password); err != nil {
+				writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "YZCM 密码同步失败，请稍后重试"})
+				return
+			}
+		}
+		if middleware.AuthStore.UpdatePassword(req.Context(), username, hash, algorithm) != nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "密码保存失败"})
 			return
 		}
