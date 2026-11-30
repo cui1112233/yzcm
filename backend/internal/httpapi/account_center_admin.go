@@ -40,6 +40,7 @@ type accountAdminRow struct {
 	Historical       bool       `json:"historical"`
 	RestoreConflict  bool       `json:"restoreConflict"`
 	CurrentTeamName  string     `json:"currentTeamName,omitempty"`
+	YZCMBinding      string     `json:"yzcmBinding,omitempty"`
 }
 
 type accountAdminTeam struct {
@@ -301,9 +302,17 @@ func (s adminSnapshot) teamActions(team ac.Team) []string {
 }
 
 func (s adminSnapshot) row(person ac.Identity, team ac.Team) accountAdminRow {
+	bindingStatus := ""
+	for _, binding := range s.YZCMBindings {
+		if strings.EqualFold(binding.Username, person.Username) {
+			bindingStatus = string(binding.Status)
+			break
+		}
+	}
 	return accountAdminRow{
 		Username: person.Username, DisplayName: person.DisplayName, Role: person.Role,
 		Active: person.Active, ArchivedAt: person.ArchivedAt, Actions: s.accountActions(person, team),
+		YZCMBinding: bindingStatus,
 	}
 }
 

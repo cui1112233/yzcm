@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Empty, Form, Input, Modal, Select, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Checkbox, Empty, Form, Input, Modal, Select, Space, Table, Tag, Typography } from 'antd';
 import { Activity, Bolt, CircleCheck, Clock3, Info, RefreshCw, Search, Trophy, UserRound, UsersRound } from 'lucide-react';
 import { changeAdminAccount, createUngroupedAdminAccount, getAccountAdminAudit, getAccountAdminDirectory } from '../../shared/api/accountAdmin.js';
 import { changeAdminTeam, createAdminTeam, createAdminTeamAccount } from '../../shared/api/teamAdmin.js';
@@ -43,6 +43,7 @@ const CHECK_LABELS = {
 };
 
 const CHECK_STATUSES = { clear: '通过', blocked: '未通过', unavailable: '暂不可用' };
+const YZCM_BINDING_LABELS = { pending: ['待开通', 'processing'], active: ['已绑定', 'success'], failed: ['同步失败', 'error'], disabled: ['已停用', 'default'] };
 const USERNAME_RULES = [
   { required: true },
   { pattern: /^[A-Za-z0-9][A-Za-z0-9._-]{1,31}$/, message: '账号须为 2–32 位字母、数字、点、下划线或短横线，并以字母或数字开头' }
@@ -160,6 +161,9 @@ export default function AccountRolePage({ title = '账号与角色', teamsOnly =
         {account.currentTeamName ? `现属 ${account.currentTeamName}，无法恢复此归属` : '已有其他现行团队，无法恢复此归属'}
       </Typography.Text>}
     </Space> },
+    { title: 'YZCM', render: (_, account) => account.role === 'manager' || account.role === 'founder'
+      ? <Tag color={YZCM_BINDING_LABELS[account.yzcmBinding]?.[1]}>{YZCM_BINDING_LABELS[account.yzcmBinding]?.[0] || '待开通'}</Tag>
+      : '—' },
     { title: '余额', dataIndex: 'balance', render: unavailableValue },
     { title: '本月消费', dataIndex: 'monthConsumption', render: unavailableValue },
     { title: '操作', render: (_, account) => <Space wrap>{account.actions.map(action => actionButton(action, account))}</Space> }
@@ -167,6 +171,7 @@ export default function AccountRolePage({ title = '账号与角色', teamsOnly =
 
   const createTeam = pending?.action === 'create_team';
   const createAccount = pending?.action === 'create_member' || pending?.action === 'create_manager';
+  const createManager = createTeam || pending?.action === 'create_manager';
   const hasForm = createTeam || createAccount;
   const normalizedQuery = query.trim().toLowerCase();
   const teams = directory?.teams || [];
@@ -255,6 +260,9 @@ export default function AccountRolePage({ title = '账号与角色', teamsOnly =
       {hasForm ? <Form form={form} layout="vertical" onFinish={submitAction} preserve={false}>
         {createTeam && <Form.Item name="name" label="团队名称" rules={[{ required: true, max: 60 }]}><Input /></Form.Item>}
         <AccountFields manager={createTeam} />
+        {createManager && <Form.Item name="createYZCMAccount" valuePropName="checked" initialValue={true}>
+          <Checkbox>同时创建 YZCM API 账号（账号和密码与一战晟铭一致）</Checkbox>
+        </Form.Item>}
       </Form> : pending?.target && <p>{pending.target.username ? `@${pending.target.username}` : pending.target.name}</p>}
       {dialogError && <Alert type="error" showIcon message={dialogError} />}
     </Modal>

@@ -12,10 +12,11 @@ import (
 )
 
 type AdminDirectory struct {
-	People      []Identity
-	Teams       []Team
-	Memberships []Membership
-	Grants      []Grant
+	People       []Identity
+	Teams        []Team
+	Memberships  []Membership
+	Grants       []Grant
+	YZCMBindings []YZCMBinding
 }
 
 // AdminStore runs authorization, the requested change and its audit entry against
@@ -108,6 +109,35 @@ func (t adminTx) Directory(ctx context.Context) (d AdminDirectory, err error) {
 			return d, err
 		}
 		d.Teams = append(d.Teams, team)
+	}
+	if err = rows.Err(); err != nil {
+		return d, err
+	}
+	rows, err = t.tx.QueryContext(ctx, `SELECT username,team_id,yzcm_user_id,yzcm_username,status,last_error_code,last_error_message,
+balance_amount,balance_updated_at,last_sync_at,created_at,updated_at FROM account_center_yzcm_bindings ORDER BY username`)
+	if err != nil {
+		return d, err
+	}
+	for rows.Next() {
+		var binding YZCMBinding
+		var remoteID, errorCode, errorMessage, balance sql.NullString
+		var balanceAt, syncAt sql.NullTime
+		if err = rows.Scan(&binding.Username, &binding.TeamID, &remoteID, &binding.YZCMUsername, &binding.Status,
+			&errorCode, &errorMessage, &balance, &balanceAt, &syncAt, &binding.CreatedAt, &binding.UpdatedAt); err != nil {
+			rows.Close()
+			return d, err
+		}
+		binding.YZCMUserID, binding.LastErrorCode, binding.LastErrorMessage = remoteID.String, errorCode.String, errorMessage.String
+		if balance.Valid {
+			binding.BalanceAmount = &balance.String
+		}
+		if balanceAt.Valid {
+			binding.BalanceUpdatedAt = &balanceAt.Time
+		}
+		if syncAt.Valid {
+			binding.LastSyncAt = &syncAt.Time
+		}
+		d.YZCMBindings = append(d.YZCMBindings, binding)
 	}
 	if err = rows.Err(); err != nil {
 		return d, err

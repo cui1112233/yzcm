@@ -55,6 +55,7 @@ export function EnergyBalanceValue({ balance }) {
   const shown = balance?.available ? energyAmount(balance.amount) : '暂无法获取';
   const explanation = {
     wallet_unavailable: '暂无可用的 YZCM 余额数据', wallet_stale: 'YZCM 余额数据已过期',
+    wallet_pending: '等待管理者登录开通 YZCM', wallet_binding_failed: '管理者 YZCM 账号同步失败，请联系管理员处理',
     wallet_error: 'YZCM 余额查询失败', no_active_team: '当前账号没有可查询的所属团队'
   }[balance?.reason];
   return <div className="energy-value">
