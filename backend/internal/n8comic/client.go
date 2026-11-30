@@ -56,9 +56,10 @@ type Client struct {
 }
 
 type ImageInput struct {
-	FileName  string
-	MediaType string
-	Content   []byte
+	FileName           string
+	MediaType          string
+	Content            []byte
+	InvisibleWatermark string
 }
 
 type PublishRequest struct {
@@ -405,7 +406,7 @@ func (c *Client) prepareImageUploads(ctx context.Context, producer string, input
 		}
 		imageIDs[index], pending[index].imageID = uploaded[index], uploaded[index]
 		if signatures != nil {
-			content, _, err := compressImageForUpload(input.Content, strings.ToLower(strings.TrimSpace(input.MediaType)))
+			content, _, err := compressImageForUploadWithWatermark(input.Content, strings.ToLower(strings.TrimSpace(input.MediaType)), input.InvisibleWatermark)
 			if err != nil {
 				return imageIDs, pending, err
 			}
@@ -502,7 +503,7 @@ func (c *Client) prepareImageUpload(ctx context.Context, producer string, input 
 	// 2K 漫画页原图约 5–7MB，超过 N8/巨量单图体积上限会被判“图片过大”。
 	// 只压缩超限的副本，本地保存的原图不动；压缩后同步切换文件名后缀和
 	// media type，保证申请上传时声明的格式与真实内容一致。
-	content, uploadType, err := compressImageForUpload(input.Content, mediaType)
+	content, uploadType, err := compressImageForUploadWithWatermark(input.Content, mediaType, input.InvisibleWatermark)
 	if err != nil {
 		return pendingImage{}, fmt.Errorf("漫画图片 %s %w", fileName, err)
 	}

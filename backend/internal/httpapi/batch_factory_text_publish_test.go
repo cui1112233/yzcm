@@ -21,6 +21,49 @@ import (
 	"qiantie/backend/internal/n8comic"
 )
 
+func TestTextPageWatermarkDigestIsStableAndScopeSpecific(t *testing.T) {
+	baseScope := txt.Scope{Owner: "alice", BatchID: "batch-a", BookID: "book-a"}
+	baseItem := txt.CollectionItem{Ordinal: 3, PageID: "page-a", SHA256: strings.Repeat("a", 64)}
+	base := textPageWatermarkDigest("task-seed", baseScope, "job-a", "collection-a", baseItem)
+	if base == "" || len(base) != 64 {
+		t.Fatalf("expected a SHA-256 page digest, got %q", base)
+	}
+	if again := textPageWatermarkDigest("task-seed", baseScope, "job-a", "collection-a", baseItem); again != base {
+		t.Fatalf("same task page must be stable: %q != %q", again, base)
+	}
+
+	cases := []struct {
+		name       string
+		seed       string
+		scope      txt.Scope
+		runID      string
+		collection string
+		item       txt.CollectionItem
+	}{
+		{name: "task seed", seed: "other-seed", scope: baseScope, runID: "job-a", collection: "collection-a", item: baseItem},
+		{name: "owner", seed: "task-seed", scope: txt.Scope{Owner: "bob", BatchID: "batch-a", BookID: "book-a"}, runID: "job-a", collection: "collection-a", item: baseItem},
+		{name: "batch", seed: "task-seed", scope: txt.Scope{Owner: "alice", BatchID: "batch-b", BookID: "book-a"}, runID: "job-a", collection: "collection-a", item: baseItem},
+		{name: "book", seed: "task-seed", scope: txt.Scope{Owner: "alice", BatchID: "batch-a", BookID: "book-b"}, runID: "job-a", collection: "collection-a", item: baseItem},
+		{name: "job", seed: "task-seed", scope: baseScope, runID: "job-b", collection: "collection-a", item: baseItem},
+		{name: "collection", seed: "task-seed", scope: baseScope, runID: "job-a", collection: "collection-b", item: baseItem},
+		{name: "page", seed: "task-seed", scope: baseScope, runID: "job-a", collection: "collection-a", item: txt.CollectionItem{Ordinal: 3, PageID: "page-b", SHA256: baseItem.SHA256}},
+		{name: "ordinal", seed: "task-seed", scope: baseScope, runID: "job-a", collection: "collection-a", item: txt.CollectionItem{Ordinal: 4, PageID: "page-a", SHA256: baseItem.SHA256}},
+		{name: "source digest", seed: "task-seed", scope: baseScope, runID: "job-a", collection: "collection-a", item: txt.CollectionItem{Ordinal: 3, PageID: "page-a", SHA256: strings.Repeat("b", 64)}},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			if got := textPageWatermarkDigest(test.seed, test.scope, test.runID, test.collection, test.item); got == base {
+				t.Fatalf("changing %s must change the per-page digest", test.name)
+			}
+		})
+	}
+	for _, raw := range []string{"alice", "job-a", "book-a", "collection-a", "page-a"} {
+		if strings.Contains(base, raw) {
+			t.Fatalf("watermark digest leaked raw identifier %q", raw)
+		}
+	}
+}
+
 type textPublishTestRepo struct {
 	txt.Repository
 	scope      txt.Scope
@@ -172,7 +215,7 @@ func TestTextPublishSignedReadbackAndForcedPending(t *testing.T) {
 	}
 	repo := textPublishTestRepo{
 		scope: s,
-		collection: txt.Collection{ID: "text-c", Status: "ready", CoverArtifactID: "c", Items: []txt.CollectionItem{
+		collection: txt.Collection{ID: "text-c", Status: "ready", CoverArtifactID: "c", ConfigSnapshot: json.RawMessage(`{"renderUniquenessSeed":"publish-task-seed"}`), Items: []txt.CollectionItem{
 			{Ordinal: 1, StorageRef: page.StorageRef, MediaType: "image/png"},
 			{Ordinal: 2, StorageRef: page2.StorageRef, MediaType: "image/png"},
 			{Ordinal: 3, StorageRef: page3.StorageRef, MediaType: "image/png"},
@@ -242,6 +285,12 @@ func TestTextPublishSignedReadbackAndForcedPending(t *testing.T) {
 	}
 	if !first.Published || first.Publish.CarouselID != 19 || first.Publish.CategoryID != "" || first.Publish.OrganizationID != "1" || len(client.images) != 3 || !bytes.Equal(client.images[0].Content, pageData) || !bytes.Equal(client.images[1].Content, pageData2) || !bytes.Equal(client.images[2].Content, pageData3) {
 		t.Fatal(first, client.images)
+	}
+	if client.images[0].InvisibleWatermark == "" || client.images[1].InvisibleWatermark == "" || client.images[2].InvisibleWatermark == "" {
+		t.Fatalf("text pages did not receive final upload watermarks: %#v", client.images)
+	}
+	if client.images[0].InvisibleWatermark == client.images[1].InvisibleWatermark || client.images[1].InvisibleWatermark == client.images[2].InvisibleWatermark || client.images[0].InvisibleWatermark == client.images[2].InvisibleWatermark {
+		t.Fatalf("each text page must receive a distinct final upload watermark: %#v", client.images)
 	}
 	if g := call("POST", map[string]any{}); g.Publish.IntentID != first.Publish.IntentID || client.calls != 1 {
 		t.Fatal(g)

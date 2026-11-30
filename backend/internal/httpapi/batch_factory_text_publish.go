@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -394,6 +395,31 @@ func pageStyleSeedFromSnapshot(snapshot json.RawMessage) string {
 	return style.UniquenessSeed
 }
 
+const textPageWatermarkVersion = "text-upload-watermark-v1"
+
+// textPageWatermarkDigest turns internal routing fields into a one-way,
+// per-page value. No account, task, book, page or source value is written to
+// the image itself; the upload layer receives only this HMAC hex string.
+func textPageWatermarkDigest(seed string, scope txt.Scope, runID, collectionID string, item txt.CollectionItem) string {
+	if strings.TrimSpace(seed) == "" {
+		return ""
+	}
+	payload, _ := json.Marshal([]any{
+		textPageWatermarkVersion,
+		scope.Owner,
+		scope.BatchID,
+		scope.BookID,
+		runID,
+		collectionID,
+		item.PageID,
+		item.Ordinal,
+		strings.ToLower(strings.TrimSpace(item.SHA256)),
+	})
+	mac := hmac.New(sha256.New, []byte(seed))
+	_, _ = mac.Write(payload)
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
 func sameTextCollectionContent(left, right txt.Collection) bool {
 	if left.Status != "ready" || right.Status != "ready" || len(left.Items) == 0 || len(left.Items) != len(right.Items) {
 		return false
@@ -468,11 +494,13 @@ func (t textCollectionPublisher) publish(ctx context.Context, s txt.Scope, book 
 		if err != nil {
 			return out, err
 		}
+		seed := pageStyleSeedFromSnapshot(c.ConfigSnapshot)
 		for _, item := range c.Items {
 			page, err := p.publishPage(ctx, c.ID, item.Ordinal, item.StorageRef, item.MediaType, item.SHA256)
 			if err != nil {
 				return out, err
 			}
+			page.Image.InvisibleWatermark = textPageWatermarkDigest(seed, s, in.runID, c.ID, item)
 			out.Pages = append(out.Pages, page)
 		}
 		return out, nil
