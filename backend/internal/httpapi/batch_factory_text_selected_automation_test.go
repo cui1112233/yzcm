@@ -206,3 +206,109 @@ func TestSignedTextRetryTwoBooksCreatesOnlyConfirmedRepublish(t *testing.T) {
 		t.Fatalf("new confirmation runs=%+v external calls=%d err=%v", runs, client.calls, err)
 	}
 }
+
+func frozenTextSeed(t *testing.T, entry map[string]any) string {
+	t.Helper()
+	raw, _ := entry["frozenTextSettings"].(string)
+	if raw == "" {
+		return ""
+	}
+	var patch map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(raw), &patch); err != nil {
+		t.Fatal(err)
+	}
+	var seed string
+	if err := json.Unmarshal(patch["renderUniquenessSeed"], &seed); err != nil {
+		return ""
+	}
+	return seed
+}
+
+func TestSameBatchDuplicateTextBooksSkipTheLaterOne(t *testing.T) {
+	now := func() time.Time { return time.Unix(1700000000, 0) }
+	store := batchfactoryv11.NewMemoryStore()
+	ctx := context.Background()
+	settings := batchfactoryv11.SettingsPatch{"productionMode": json.RawMessage(`"text"`), "sensitiveMode": json.RawMessage(`"off"`), "textPageTarget": json.RawMessage("6")}
+	original := "第一段文字。\n第二段文字。\n第三段文字。"
+	batch, err := store.CreateBatch(ctx, "alice", batchfactoryv11.CreateBatchInput{
+		Title:                "查重批次",
+		InitialBatchSettings: settings,
+		Books: []batchfactoryv11.CreateBookInput{
+			{Title: "书A", SourceText: original, TxtText: original},
+			{Title: "书B", SourceText: original, TxtText: original},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	presets, err := NewFileAutomationPresetStore(filepath.Join(t.TempDir(), "presets.json"), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preset, err := presets.Create("alice", "文本合集", map[string]any{"productionMode": "text", "sensitiveMode": "off", "textAutoUpload": true, "textAutoCollection": false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	coord := NewBatchAutomationCoordinator(store, presets, &batchfactoryv11.BookStageService{Store: store}, nil, nil, nil, nil, NewFileAutomationStatusReader(filepath.Join(t.TempDir(), "state.json")), now)
+	ensureCalls := make(chan string, 4)
+	coord.textEnsure = func(_ context.Context, req txt.EnsureRequest) (txt.EnsureResult, error) {
+		ensureCalls <- req.BookID
+		return txt.EnsureResult{Stage: "text_collection", Collection: txt.Collection{ID: "col-" + req.BookID, Status: "ready"}}, nil
+	}
+	api := NewRouter(RouterOptions{BridgeSecret: "secret", Now: now, Slice: 2, Store: store, AutomationCoordinator: coord})
+	path := "/api/batch-factory/v12/batches/" + batch.ID + "/automation/"
+	payload := map[string]any{"presetId": preset.ID, "bookIds": []string{batch.Books[0].ID, batch.Books[1].ID}, "productionMode": "text", "runMode": "video_no_submit", "scheduleMode": "execute", "autoPublish": false}
+	start := signedJSONRequest(t, api, now(), "alice", http.MethodPost, path+"start", payload)
+	if start.Code != http.StatusCreated {
+		t.Fatalf("start %d %s", start.Code, start.Body.String())
+	}
+	job := waitForTerminalAutomationJob(t, coord, "alice", batch.ID)
+	books := mapOrEmpty(job["books"])
+	bookA := mapOrEmpty(books[batch.Books[0].ID])
+	bookB := mapOrEmpty(books[batch.Books[1].ID])
+	if bookA["status"] != "completed" {
+		t.Fatalf("bookA should complete: %v", bookA)
+	}
+	if bookB["status"] != "skipped" || bookB["duplicateState"] != "completed" || bookB["duplicateOf"] != batch.Books[0].ID {
+		t.Fatalf("bookB should be skipped as a duplicate: %v", bookB)
+	}
+	if automationStringValue(bookB["message"], "") != "上一本任务已执行，这本已跳过" {
+		t.Fatalf("skip message wrong: %v", bookB["message"])
+	}
+	seedBefore := frozenTextSeed(t, bookB)
+	if seedBefore == "" {
+		t.Fatal("every frozen text book must carry a uniqueness seed")
+	}
+	select {
+	case id := <-ensureCalls:
+		if id != batch.Books[0].ID {
+			t.Fatalf("unexpected ensure %s", id)
+		}
+	default:
+		t.Fatal("text workflow did not run")
+	}
+	if len(ensureCalls) > 0 {
+		t.Fatal("duplicate book must not run the text workflow")
+	}
+	retry := signedJSONRequest(t, api, now(), "alice", http.MethodPost, path+"retry", map[string]any{"bookIds": []string{batch.Books[1].ID}})
+	if retry.Code != http.StatusOK {
+		t.Fatalf("retry %d %s", retry.Code, retry.Body.String())
+	}
+	job = waitForTerminalAutomationJob(t, coord, "alice", batch.ID)
+	bookB = mapOrEmpty(mapOrEmpty(job["books"])[batch.Books[1].ID])
+	if bookB["status"] != "completed" {
+		t.Fatalf("bookB should complete after regen: %v", bookB)
+	}
+	seedAfter := frozenTextSeed(t, bookB)
+	if seedAfter == "" || seedAfter == seedBefore {
+		t.Fatalf("regen must rotate the render seed: %s -> %s", seedBefore, seedAfter)
+	}
+	select {
+	case id := <-ensureCalls:
+		if id != batch.Books[1].ID {
+			t.Fatalf("unexpected ensure %s", id)
+		}
+	default:
+		t.Fatal("regen did not run the text workflow")
+	}
+}
