@@ -18,6 +18,22 @@ func TestFromEnvRequiresMySQLAndBridgeSecret(t *testing.T) {
 	}
 }
 
+func TestFromEnvReadsServerOnlyYZCMAdministrator(t *testing.T) {
+	keepUnstagedSlice(t)
+	t.Setenv("QIANTIE_MYSQL_DSN", "mysql")
+	t.Setenv("QIANTIE_BRIDGE_SECRET", "bridge")
+	t.Setenv("YZCM_ADMIN_BASE_URL", "https://newapi.yzcm.site/")
+	t.Setenv("YZCM_ADMIN_USERNAME", "root")
+	t.Setenv("YZCM_ADMIN_PASSWORD", "server-only-secret")
+	cfg, err := FromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.YZCMAdminBaseURL != "https://newapi.yzcm.site" || cfg.YZCMAdminUsername != "root" || cfg.YZCMAdminPassword != "server-only-secret" {
+		t.Fatalf("YZCM administrator config not read correctly")
+	}
+}
+
 // keepUnstagedSlice pins the slice to 0 for tests that only exercise unrelated
 // config fields; the shipped default is 3 (see TestFromEnvDefaultsToSliceThree).
 func keepUnstagedSlice(t *testing.T) {

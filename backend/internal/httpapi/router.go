@@ -37,6 +37,7 @@ import (
 	"qiantie/backend/internal/scripteditor"
 	"qiantie/backend/internal/upscale"
 	"qiantie/backend/internal/videomanagementconnector"
+	"qiantie/backend/internal/yzcmadmin"
 	"qiantie/backend/internal/yzcmmodels"
 )
 
@@ -78,6 +79,7 @@ type RouterOptions struct {
 	AuthStore                       auth.Store
 	AccountCenterStore              accountcenter.Store
 	YZCMModelCatalog                yzcmmodels.Reader
+	YZCMAdmin                       yzcmadmin.Client
 	SessionResolver                 func(context.Context, string) (BridgeIdentity, error)
 	Slice                           int
 	RegisterV11                     func(*http.ServeMux)

@@ -89,6 +89,9 @@ type Config struct {
 	ScriptHistoryDir                string
 	MemberSystemDir                 string
 	MemberAvatarDir                 string
+	YZCMAdminBaseURL                string
+	YZCMAdminUsername               string
+	YZCMAdminPassword               string
 
 	// Auth rate limits. The zero value means "use the default documented in
 	// FromEnv"; callers should normally leave these untouched.
@@ -135,6 +138,9 @@ func FromEnv() (Config, error) {
 	cfg.ScriptHistoryDir = envOr("QIANTIE_SCRIPT_HISTORY_DIR", "data/users")
 	cfg.MemberSystemDir = envOr("QIANTIE_MEMBER_SYSTEM_DIR", "data/system")
 	cfg.MemberAvatarDir = envOr("QIANTIE_MEMBER_AVATAR_DIR", "data/avatars")
+	cfg.YZCMAdminBaseURL = strings.TrimRight(strings.TrimSpace(os.Getenv("YZCM_ADMIN_BASE_URL")), "/")
+	cfg.YZCMAdminUsername = strings.TrimSpace(os.Getenv("YZCM_ADMIN_USERNAME"))
+	cfg.YZCMAdminPassword = os.Getenv("YZCM_ADMIN_PASSWORD")
 	// Auth rate limiting. Defaults are intentionally conservative but generous
 	// enough for normal use; every value can be overridden per deployment.
 	// Login: 10 failures / 10 minutes, then a 15 minute lock.
